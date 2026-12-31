@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+<meta name="referrer" content="no-referrer">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Preceptoría Digital</title>
@@ -171,6 +172,29 @@ button:disabled{opacity:.45;cursor:not-allowed}
   border-radius:10px;
 }
 
+
+/* Comunicación: mismo estilo del panel, optimizado para celular */
+.com-tabs,.com-filtros,.com-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.com-tabs button{flex:1;min-width:140px;background:#e2e8f0;color:#0f172a}
+.com-tabs button[aria-pressed="true"]{background:#2563eb;color:white}
+.com-filtros{align-items:flex-end;margin:14px 0}
+.com-filtros>div{flex:1;min-width:150px}
+.com-filtros button{min-height:44px}
+#comPanel textarea{width:100%;min-height:100px;resize:vertical;box-sizing:border-box}
+.com-row{padding:12px 0;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.com-row:last-child{border:0}
+.com-info{min-width:160px;flex:1;overflow-wrap:anywhere}
+.com-info strong{display:block}
+.com-info small{display:block;color:#475569;margin-top:3px}
+.com-row input[type=checkbox],#comTodos{width:20px;height:20px;flex:none}
+.com-badge{display:inline-block;margin-top:5px;padding:3px 8px;border-radius:5px;background:#fef3c7;color:#92400e;font-size:12px;font-weight:bold}
+.com-danger{background:#fee2e2;color:#991b1b}
+.com-link{padding:10px 14px;border-radius:7px;background:#15803d;color:white;text-decoration:none;display:inline-block;font-weight:600;min-height:42px;box-sizing:border-box;text-align:center}
+.com-link[aria-disabled=true]{opacity:.45;pointer-events:none}
+.com-summary{font-size:14px;color:#475569;margin:10px 0}
+.com-msg{font-size:14px;white-space:pre-wrap;margin:8px 0;color:#475569}
+@media(max-width:640px){.com-tabs button{min-width:110px}.com-row .com-actions{width:100%;padding-left:0}.com-actions>*{flex:1}.com-filtros>div{min-width:100%}.com-filtros button{width:100%}}
+
 </style>
 </head>
 
@@ -188,10 +212,35 @@ button:disabled{opacity:.45;cursor:not-allowed}
     <button class="btn-azul" onclick="irAlumnos()">👤 Alumnos</button>
     <button class="btn-naranja" onclick="abrirModuloPrevias()">📚 Previas / Equivalencias</button>
     <button class="btn-verde" onclick="abrirFichas()">📋 Fichas individuales</button>
+    <button class="btn-azul" onclick="comAbrir()">💬 Comunicación</button>
     <button class="btn-gris" disabled>📄 Boletín de inasistencia</button>
     <button class="btn-gris" disabled>🧾 Boletín de calificaciones</button>
     <button class="btn-gris" disabled>📊 Centralizadora</button>
   </div>
+</section>
+
+
+<section id="comPanel" class="tarjeta oculto">
+  <h2>Comunicación con tutores</h2>
+  <div class="com-tabs" role="group" aria-label="Comunicación">
+    <button id="comTabAgenda" aria-pressed="true" onclick="comModo('agenda')">Agenda de tutores</button>
+    <button id="comTabGeneral" aria-pressed="false" onclick="comModo('general')">Mensajes generales</button>
+    <button id="comTabAlertas" aria-pressed="false" onclick="comModo('alertas')">Alertas de inasistencias</button>
+  </div>
+  <div class="com-filtros">
+    <div><label for="comCurso">Curso y división</label><select id="comCurso" onchange="comRender()"><option value="">Todos mis cursos</option></select></div>
+    <div><label for="comBuscar">Buscar alumno o tutor</label><input id="comBuscar" type="search" oninput="comRender()" placeholder="Apellido, nombre o DNI"></div>
+    <button class="btn-azul" id="comRecargar" onclick="comCargar()">Actualizar datos</button>
+    <button class="btn-gris" onclick="comCerrar()">Cerrar</button>
+  </div>
+  <div id="comMensajeGeneral" class="oculto">
+    <label for="comTexto">Mensaje general</label>
+    <textarea id="comTexto" maxlength="2000" placeholder="Escribí el mensaje que recibirán los tutores. Podés usar {alumno}, {tutor} y {curso}." oninput="comRender()"></textarea>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" id="comTodos" onchange="comSeleccionTodos(this.checked)"> Seleccionar todos los alumnos visibles</label>
+  </div>
+  <div id="comEstado" class="mensaje" role="status" aria-live="polite"></div>
+  <div id="comResumen" class="com-summary"></div>
+  <div id="comLista"></div>
 </section>
 
 <section id="seccionAlumnos" class="tarjeta">
@@ -989,6 +1038,70 @@ function escapar(valor){
 function escaparJS(valor){
   return String(valor||"").replace(/\\/g,"\\\\").replace(/'/g,"\\'");
 }
+
+/* Comunicación: no guarda contactos en el dispositivo ni envía mensajes automáticamente. */
+let COM_ALUMNOS=[], COM_SELECCION=new Set(), COM_MODO='agenda', COM_ABIERTOS=new Map(), COM_ENVIADOS=new Set(), COM_CARGANDO=false, COM_AVISO='';
+const comId=id=>document.getElementById(id);
+const comClave=a=>String(a.anio)+'|'+a.dni;
+const comCursoLabel=a=>[a.curso,a.division].filter(Boolean).join(' ');
+const comNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function comElemento(tag,txt,cls){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;}
+function comAbrir(){comId('comPanel').classList.remove('oculto');comId('comPanel').scrollIntoView({behavior:'smooth'});comCargar();}
+function comCerrar(){comId('comPanel').classList.add('oculto');COM_ALUMNOS=[];COM_SELECCION.clear();COM_ABIERTOS.clear();COM_ENVIADOS.clear();comId('comLista').replaceChildren();comId('comTexto').value='';comId('comBuscar').value='';}
+function comModo(m){COM_MODO=m;['Agenda','General','Alertas'].forEach(k=>comId('comTab'+k).setAttribute('aria-pressed',String(k.toLowerCase()===m)));comId('comMensajeGeneral').classList.toggle('oculto',m!=='general');comRender();}
+async function comCargar(){
+  if(COM_CARGANDO)return;COM_CARGANDO=true;comId('comRecargar').disabled=true;COM_ALUMNOS=[];COM_SELECCION.clear();COM_ABIERTOS.clear();COM_ENVIADOS.clear();COM_AVISO='';comRender();mensaje('comEstado','Consultando BASE_ALUMNOS y el histórico...','cargando');
+  try{const r=await apiGet({accion:'comAgenda'});if(!r.ok)throw Error(r.mensaje||'No se pudo consultar la agenda.');if(comId('comPanel').classList.contains('oculto'))return;COM_ALUMNOS=r.alumnos||[];COM_AVISO=r.aviso||'';
+    const sel=comId('comCurso'),anterior=sel.value;sel.replaceChildren(new Option('Todos mis cursos',''));[...new Set(COM_ALUMNOS.map(comCursoLabel))].forEach(c=>sel.add(new Option(c,c)));if([...sel.options].some(o=>o.value===anterior))sel.value=anterior;
+    limpiarMensaje('comEstado');comRender();
+  }catch(e){mensaje('comEstado','No se pudo cargar Comunicación: '+e.message,'error');}
+  finally{COM_CARGANDO=false;comId('comRecargar').disabled=false;}
+}
+function comVisibles(){
+  const curso=comId('comCurso').value,q=comNorm(comId('comBuscar').value);
+  return COM_ALUMNOS.filter(a=>(!curso||comCursoLabel(a)===curso)&&(!q||comNorm([a.alumno,a.tutor,a.dni,a.telefono].join(' ')).includes(q))&&(COM_MODO!=='alertas'||a.pendiente));
+}
+function comSeleccionTodos(checked){comVisibles().forEach(a=>{if(checked)COM_SELECCION.add(comClave(a));else COM_SELECCION.delete(comClave(a));});comRender();}
+function comMensaje(a){
+  if(COM_MODO==='alertas'){const saludo=a.tutor?'Hola, '+a.tutor+'.':'Estimado/a tutor/a:';return saludo+' Desde Preceptoría de la E.E.S. N.º 176 informamos que '+a.alumno+' ('+comCursoLabel(a)+') registra '+Number(a.faltas).toLocaleString('es-AR')+' inasistencias en el ciclo '+a.anio+'. '+(a.umbral===15?'Solicitamos que se acerque a la institución para conversar sobre la situación de asistencia.':'Solicitamos acompañar la asistencia a clases y comunicarse con Preceptoría ante cualquier consulta.')+' Saludos.';}
+  if(COM_MODO==='general')return comId('comTexto').value.trim().replace(/\{(alumno|tutor|curso)\}/g,(_,k)=>k==='curso'?comCursoLabel(a):String(a[k]||''));
+  return 'Hola'+(a.tutor?', '+a.tutor:'')+'. Me comunico desde Preceptoría por '+a.alumno+'.';
+}
+function comRender(){
+  const lista=comId('comLista');lista.replaceChildren();
+  const visibles=comVisibles();const pendientes=COM_ALUMNOS.filter(a=>a.pendiente).length;
+  const seleccionados=visibles.filter(a=>COM_SELECCION.has(comClave(a))).length;
+  const all=comId('comTodos');all.checked=visibles.length>0&&seleccionados===visibles.length;all.indeterminate=seleccionados>0&&seleccionados<visibles.length;
+  comId('comResumen').textContent=COM_MODO==='alertas'?visibles.length+' alertas pendientes · '+pendientes+' en todos mis cursos'+(COM_AVISO?' · '+COM_AVISO:''):visibles.length+' alumnos'+(COM_MODO==='general'?' · '+seleccionados+' seleccionados':'');
+  if(!visibles.length){if(!COM_CARGANDO)lista.append(comElemento('p',COM_MODO==='alertas'?(COM_AVISO||'No hay alertas pendientes para este filtro.'):'No hay alumnos para este filtro.','com-msg'));return;}
+  const repetidos=new Map();visibles.forEach(a=>{if(a.wa)repetidos.set(a.wa,(repetidos.get(a.wa)||0)+1);});
+  for(const a of visibles){
+    const key=comClave(a),row=comElemento('div',null,'com-row');
+    if(COM_MODO==='general'){const cb=comElemento('input');cb.type='checkbox';cb.checked=COM_SELECCION.has(key);cb.setAttribute('aria-label','Seleccionar '+a.alumno);cb.addEventListener('change',()=>{if(cb.checked)COM_SELECCION.add(key);else COM_SELECCION.delete(key);comRender();});row.append(cb);}
+    const info=comElemento('div',null,'com-info');info.append(comElemento('strong',a.alumno),comElemento('small',comCursoLabel(a)+' · '+a.anio),comElemento('small',(a.tutor||'Tutor sin nombre')+(a.vinculo?' · '+a.vinculo:'')+' · '+(a.telefono||'Sin teléfono')));
+    if(COM_MODO==='agenda'){if(a.telMadre)info.append(comElemento('small','Madre: '+(a.madre||'')+' · '+a.telMadre));if(a.telPadre)info.append(comElemento('small','Padre: '+(a.padre||'')+' · '+a.telPadre));if(a.actualizacion)info.append(comElemento('small','Últ. actualización de ficha: '+a.actualizacion));}
+    if(!a.wa)info.append(comElemento('span','Revisar teléfono (falta característica o formato ambiguo)','com-badge'));
+    if(a.wa&&repetidos.get(a.wa)>1&&COM_MODO==='general')info.append(comElemento('span','Teléfono compartido por otros alumnos','com-badge'));
+    if(COM_MODO==='alertas'){info.append(comElemento('span',Number(a.faltas).toLocaleString('es-AR')+' inasistencias · '+(a.umbral===15?'Citación':'Aviso de '+a.umbral),'com-badge'+(a.umbral===15?' com-danger':'')));info.append(comElemento('div',comMensaje(a),'com-msg'));}
+    row.append(info);
+    const actions=comElemento('div',null,'com-actions'),texto=comMensaje(a),tipo=COM_MODO==='alertas'?'ALERTA':'GENERAL',id=tipo+'|'+key+'|'+(tipo==='ALERTA'?a.umbral:texto);
+    const link=comElemento('a','WhatsApp','com-link');link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';
+    const disponible=!!a.wa&&!!texto&&(COM_MODO!=='general'||COM_SELECCION.has(key));if(disponible){link.href='https://wa.me/'+a.wa+'?text='+encodeURIComponent(texto);link.addEventListener('click',()=>{COM_ABIERTOS.set(id,{a,texto,tipo});setTimeout(comRender,0);});}else link.setAttribute('aria-disabled','true');actions.append(link);
+    if(COM_MODO!=='agenda'){
+      const btn=comElemento('button',COM_ENVIADOS.has(id)?'Registrado':'Confirmar envío','btn-gris');btn.disabled=!COM_ABIERTOS.has(id)||COM_ENVIADOS.has(id);btn.onclick=()=>comRegistrar(id,btn);actions.append(btn);
+    }
+    row.append(actions);lista.append(row);
+  }
+}
+async function comRegistrar(id,btn){
+  const rec=COM_ABIERTOS.get(id);if(!rec||COM_ENVIADOS.has(id))return;
+  if(!confirm('¿Confirmás que enviaste el mensaje al tutor '+(rec.a.tutor||'indicado')+' ('+rec.a.telefono+')?'))return;
+  btn.disabled=true;btn.textContent='Registrando...';
+  try{const r=await apiPost({accion:'comRegistrar',dni:rec.a.dni,anio:rec.a.anio,wa:rec.a.wa,tipo:rec.tipo,umbral:rec.tipo==='ALERTA'?rec.a.umbral:0,mensaje:rec.texto});if(!r.ok)throw Error(r.mensaje||'No se pudo registrar.');COM_ENVIADOS.add(id);if(rec.tipo==='ALERTA'){rec.a.avisado=rec.a.umbral;rec.a.pendiente=false;}mensaje('comEstado','Comunicación registrada.','ok');comRender();}
+  catch(e){mensaje('comEstado',e.message,'error');btn.disabled=false;btn.textContent='Confirmar envío';}
+}
+
 </script>
 </body>
 </html>
+
