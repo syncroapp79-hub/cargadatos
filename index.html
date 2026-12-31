@@ -174,6 +174,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
 
 /* Comunicación: mismo estilo del panel, optimizado para celular */
+.modulos button[aria-pressed="true"]{outline:3px solid #93c5fd;outline-offset:2px}
 .com-tabs,.com-filtros,.com-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .com-tabs button{flex:1;min-width:140px;background:#e2e8f0;color:#0f172a}
 .com-tabs button[aria-pressed="true"]{background:#2563eb;color:white}
@@ -209,10 +210,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <section class="tarjeta">
   <h2>Módulos</h2>
   <div class="modulos">
-    <button class="btn-azul" onclick="irAlumnos()">👤 Alumnos</button>
+    <button id="navAlumnos" class="btn-azul" aria-pressed="true" onclick="irAlumnos()">👤 Alumnos</button>
     <button class="btn-naranja" onclick="abrirModuloPrevias()">📚 Previas / Equivalencias</button>
     <button class="btn-verde" onclick="abrirFichas()">📋 Fichas individuales</button>
-    <button class="btn-azul" onclick="comAbrir()">💬 Comunicación</button>
+    <button id="navComunicacion" class="btn-azul" aria-pressed="false" onclick="comAbrir()">💬 Comunicación</button>
     <button class="btn-gris" disabled>📄 Boletín de inasistencia</button>
     <button class="btn-gris" disabled>🧾 Boletín de calificaciones</button>
     <button class="btn-gris" disabled>📊 Centralizadora</button>
@@ -223,8 +224,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <section id="comPanel" class="tarjeta oculto">
   <h2>Comunicación con tutores</h2>
   <div class="com-tabs" role="group" aria-label="Comunicación">
-    <button id="comTabAgenda" aria-pressed="true" onclick="comModo('agenda')">Agenda de tutores</button>
-    <button id="comTabGeneral" aria-pressed="false" onclick="comModo('general')">Mensajes generales</button>
+    <button id="comTabGeneral" aria-pressed="true" onclick="comModo('general')">Mensajes generales</button>
     <button id="comTabAlertas" aria-pressed="false" onclick="comModo('alertas')">Alertas de inasistencias</button>
   </div>
   <div class="com-filtros">
@@ -233,7 +233,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
     <button class="btn-azul" id="comRecargar" onclick="comCargar()">Actualizar datos</button>
     <button class="btn-gris" onclick="comCerrar()">Cerrar</button>
   </div>
-  <div id="comMensajeGeneral" class="oculto">
+  <div id="comMensajeGeneral">
     <label for="comTexto">Mensaje general</label>
     <textarea id="comTexto" maxlength="2000" placeholder="Escribí el mensaje que recibirán los tutores. Podés usar {alumno}, {tutor} y {curso}." oninput="comRender()"></textarea>
     <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" id="comTodos" onchange="comSeleccionTodos(this.checked)"> Seleccionar todos los alumnos visibles</label>
@@ -241,8 +241,14 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <div id="comEstado" class="mensaje" role="status" aria-live="polite"></div>
   <div id="comResumen" class="com-summary"></div>
   <div id="comLista"></div>
+  <dialog id="comHistDialog" aria-labelledby="comHistTitulo" style="width:min(90vw,620px);max-height:80vh;overflow:auto;border:1px solid #cbd5e1;border-radius:10px;padding:20px;box-sizing:border-box">
+    <h3 id="comHistTitulo">Historial de comunicaciones</h3>
+    <div id="comHistContenido" role="status" aria-live="polite"></div>
+    <button type="button" class="btn-gris" onclick="comCerrarHistorial()">Cerrar</button>
+  </dialog>
 </section>
 
+<div id="zonaAlumnos">
 <section id="seccionAlumnos" class="tarjeta">
   <h2>Alumnos por curso y división</h2>
 
@@ -293,6 +299,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
     <button class="btn-gris" onclick="cerrarFormulario()">Cerrar</button>
   </div>
 </section>
+</div>
 
 </div>
 
@@ -387,7 +394,16 @@ function instalarEfectoTactil(){
 }
 
 function irAlumnos(){
-  document.getElementById("seccionAlumnos").scrollIntoView({behavior:"smooth"});
+  if(!comId('comPanel').classList.contains('oculto')){comCerrar();return;}
+  comMostrarModulo('alumnos');
+}
+function comMostrarModulo(modulo){
+  const com=modulo==='comunicacion';
+  comId('zonaAlumnos').classList.toggle('oculto',com);
+  comId('comPanel').classList.toggle('oculto',!com);
+  comId('navAlumnos').setAttribute('aria-pressed',String(!com));
+  comId('navComunicacion').setAttribute('aria-pressed',String(com));
+  comId(com?'comPanel':'seccionAlumnos').scrollIntoView({behavior:'smooth'});
 }
 
 function urlConAcceso(base,extra={}){
@@ -846,7 +862,11 @@ function construirFormulario(){
         c=document.createElement("textarea");
       }else{
         c=document.createElement("input");
-        c.type=campo==="FechaNacAlumno"?"date":"text";
+        c.type="text";
+        if(campo==="FechaNacAlumno"){
+          c.placeholder="dd/mm/aaaa";c.inputMode="text";c.maxLength=10;
+          c.addEventListener("blur",()=>{const iso=normalizarFechaEntrada(c.value);if(iso)c.value=fechaMostrar(iso);});
+        }
       }
 
       c.id="campo_"+campo;
@@ -893,6 +913,10 @@ function cargarSelectorPlanillas(){
 }
 
 async function guardar(){
+  const f=document.getElementById("campo_FechaNacAlumno");
+  if(f&&f.value.trim()&&f.value.trim()!==String(VALORES_ORIGINALES?.FechaNacAlumno??"").trim()&&!normalizarFechaEntrada(f.value)){
+    mensaje("mensajeGuardar","Fecha de nacimiento inválida. Usá día/mes/año.","error");f.focus();return;
+  }
   const campos={};
   const esEdicion=!!valor("filaAlumno");
   document.querySelectorAll("[data-campo]").forEach(el=>{
@@ -1017,13 +1041,15 @@ function normalizarFechaEntrada(valorFecha){
   const s=String(valorFecha??"").trim();
   if(!s)return "";
   let m=s.match(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/);
-  if(m)return m[1]+"-"+m[2]+"-"+m[3];
-  m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if(m)return m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0");
-  return "";
+  let y,mes,d;
+  if(m){y=Number(m[1]);mes=Number(m[2]);d=Number(m[3]);}
+  else{m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(!m)return "";y=Number(m[3]);mes=Number(m[2]);d=Number(m[1]);}
+  const t=new Date(Date.UTC(y,mes-1,d));
+  if(t.getUTCFullYear()!==y||t.getUTCMonth()!==mes-1||t.getUTCDate()!==d)return "";
+  return String(y).padStart(4,"0")+"-"+String(mes).padStart(2,"0")+"-"+String(d).padStart(2,"0");
 }
 function fechaHtml(valorFecha){
-  return normalizarFechaEntrada(valorFecha);
+  return fechaMostrar(valorFecha);
 }
 function fechaMostrar(valorFecha){
   const iso=normalizarFechaEntrada(valorFecha);
@@ -1040,18 +1066,23 @@ function escaparJS(valor){
 }
 
 /* Comunicación: no guarda contactos en el dispositivo ni envía mensajes automáticamente. */
-let COM_ALUMNOS=[], COM_SELECCION=new Set(), COM_MODO='agenda', COM_ABIERTOS=new Map(), COM_ENVIADOS=new Set(), COM_CARGANDO=false, COM_AVISO='';
+let COM_ALUMNOS=[], COM_SELECCION=new Set(), COM_MODO='general', COM_ABIERTOS=new Map(), COM_ENVIADOS=new Set(), COM_CARGANDO=false, COM_AVISO='', COM_EN_CURSO=new Set(), COM_HIST_REQ=0;
 const comId=id=>document.getElementById(id);
 const comClave=a=>String(a.anio)+'|'+a.dni;
 const comCursoLabel=a=>[a.curso,a.division].filter(Boolean).join(' ');
 const comNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function comElemento(tag,txt,cls){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;}
-function comAbrir(){comId('comPanel').classList.remove('oculto');comId('comPanel').scrollIntoView({behavior:'smooth'});comCargar();}
-function comCerrar(){comId('comPanel').classList.add('oculto');COM_ALUMNOS=[];COM_SELECCION.clear();COM_ABIERTOS.clear();COM_ENVIADOS.clear();comId('comLista').replaceChildren();comId('comTexto').value='';comId('comBuscar').value='';}
-function comModo(m){COM_MODO=m;['Agenda','General','Alertas'].forEach(k=>comId('comTab'+k).setAttribute('aria-pressed',String(k.toLowerCase()===m)));comId('comMensajeGeneral').classList.toggle('oculto',m!=='general');comRender();}
+function comAbrir(){
+  if(!comId('comPanel').classList.contains('oculto')){comMostrarModulo('comunicacion');return;}
+  cerrarConsulta();
+  comMostrarModulo('comunicacion');
+  comModo('general');comCargar();
+}
+function comCerrar(){if(COM_EN_CURSO.size){mensaje('comEstado','Esperá hasta que termine el registro.','error');return;}comCerrarHistorial();comMostrarModulo('alumnos');COM_ALUMNOS=[];COM_SELECCION.clear();COM_ABIERTOS.clear();COM_ENVIADOS.clear();comId('comLista').replaceChildren();comId('comTexto').value='';comId('comBuscar').value='';}
+function comModo(m){if(!['general','alertas'].includes(m))return;COM_MODO=m;['General','Alertas'].forEach(k=>comId('comTab'+k).setAttribute('aria-pressed',String(k.toLowerCase()===m)));comId('comMensajeGeneral').classList.toggle('oculto',m!=='general');comRender();}
 async function comCargar(){
-  if(COM_CARGANDO)return;COM_CARGANDO=true;comId('comRecargar').disabled=true;COM_ALUMNOS=[];COM_SELECCION.clear();COM_ABIERTOS.clear();COM_ENVIADOS.clear();COM_AVISO='';comRender();mensaje('comEstado','Consultando BASE_ALUMNOS y el histórico...','cargando');
-  try{const r=await apiGet({accion:'comAgenda'});if(!r.ok)throw Error(r.mensaje||'No se pudo consultar la agenda.');if(comId('comPanel').classList.contains('oculto'))return;COM_ALUMNOS=r.alumnos||[];COM_AVISO=r.aviso||'';
+  if(COM_CARGANDO||COM_EN_CURSO.size)return;COM_CARGANDO=true;comId('comRecargar').disabled=true;COM_ALUMNOS=[];COM_SELECCION.clear();COM_ABIERTOS.clear();COM_ENVIADOS.clear();COM_AVISO='';comRender();mensaje('comEstado','Consultando BASE_ALUMNOS y el histórico...','cargando');
+  try{const r=await apiGet({accion:'comAgenda'});if(!r.ok)throw Error(r.mensaje||'No se pudieron consultar los contactos.');if(comId('comPanel').classList.contains('oculto'))return;COM_ALUMNOS=r.alumnos||[];COM_AVISO=r.aviso||'';
     const sel=comId('comCurso'),anterior=sel.value;sel.replaceChildren(new Option('Todos mis cursos',''));[...new Set(COM_ALUMNOS.map(comCursoLabel))].forEach(c=>sel.add(new Option(c,c)));if([...sel.options].some(o=>o.value===anterior))sel.value=anterior;
     limpiarMensaje('comEstado');comRender();
   }catch(e){mensaje('comEstado','No se pudo cargar Comunicación: '+e.message,'error');}
@@ -1064,8 +1095,7 @@ function comVisibles(){
 function comSeleccionTodos(checked){comVisibles().forEach(a=>{if(checked)COM_SELECCION.add(comClave(a));else COM_SELECCION.delete(comClave(a));});comRender();}
 function comMensaje(a){
   if(COM_MODO==='alertas'){const saludo=a.tutor?'Hola, '+a.tutor+'.':'Estimado/a tutor/a:';return saludo+' Desde Preceptoría de la E.E.S. N.º 176 informamos que '+a.alumno+' ('+comCursoLabel(a)+') registra '+Number(a.faltas).toLocaleString('es-AR')+' inasistencias en el ciclo '+a.anio+'. '+(a.umbral===15?'Solicitamos que se acerque a la institución para conversar sobre la situación de asistencia.':'Solicitamos acompañar la asistencia a clases y comunicarse con Preceptoría ante cualquier consulta.')+' Saludos.';}
-  if(COM_MODO==='general')return comId('comTexto').value.trim().replace(/\{(alumno|tutor|curso)\}/g,(_,k)=>k==='curso'?comCursoLabel(a):String(a[k]||''));
-  return 'Hola'+(a.tutor?', '+a.tutor:'')+'. Me comunico desde Preceptoría por '+a.alumno+'.';
+  return comId('comTexto').value.trim().replace(/\{(alumno|tutor|curso)\}/g,(_,k)=>k==='curso'?comCursoLabel(a):String(a[k]||''));
 }
 function comRender(){
   const lista=comId('comLista');lista.replaceChildren();
@@ -1079,26 +1109,52 @@ function comRender(){
     const key=comClave(a),row=comElemento('div',null,'com-row');
     if(COM_MODO==='general'){const cb=comElemento('input');cb.type='checkbox';cb.checked=COM_SELECCION.has(key);cb.setAttribute('aria-label','Seleccionar '+a.alumno);cb.addEventListener('change',()=>{if(cb.checked)COM_SELECCION.add(key);else COM_SELECCION.delete(key);comRender();});row.append(cb);}
     const info=comElemento('div',null,'com-info');info.append(comElemento('strong',a.alumno),comElemento('small',comCursoLabel(a)+' · '+a.anio),comElemento('small',(a.tutor||'Tutor sin nombre')+(a.vinculo?' · '+a.vinculo:'')+' · '+(a.telefono||'Sin teléfono')));
-    if(COM_MODO==='agenda'){if(a.telMadre)info.append(comElemento('small','Madre: '+(a.madre||'')+' · '+a.telMadre));if(a.telPadre)info.append(comElemento('small','Padre: '+(a.padre||'')+' · '+a.telPadre));if(a.actualizacion)info.append(comElemento('small','Últ. actualización de ficha: '+a.actualizacion));}
     if(!a.wa)info.append(comElemento('span','Revisar teléfono (falta característica o formato ambiguo)','com-badge'));
     if(a.wa&&repetidos.get(a.wa)>1&&COM_MODO==='general')info.append(comElemento('span','Teléfono compartido por otros alumnos','com-badge'));
     if(COM_MODO==='alertas'){info.append(comElemento('span',Number(a.faltas).toLocaleString('es-AR')+' inasistencias · '+(a.umbral===15?'Citación':'Aviso de '+a.umbral),'com-badge'+(a.umbral===15?' com-danger':'')));info.append(comElemento('div',comMensaje(a),'com-msg'));}
     row.append(info);
     const actions=comElemento('div',null,'com-actions'),texto=comMensaje(a),tipo=COM_MODO==='alertas'?'ALERTA':'GENERAL',id=tipo+'|'+key+'|'+(tipo==='ALERTA'?a.umbral:texto);
     const link=comElemento('a','WhatsApp','com-link');link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';
-    const disponible=!!a.wa&&!!texto&&(COM_MODO!=='general'||COM_SELECCION.has(key));if(disponible){link.href='https://wa.me/'+a.wa+'?text='+encodeURIComponent(texto);link.addEventListener('click',()=>{COM_ABIERTOS.set(id,{a,texto,tipo});setTimeout(comRender,0);});}else link.setAttribute('aria-disabled','true');actions.append(link);
-    if(COM_MODO!=='agenda'){
-      const btn=comElemento('button',COM_ENVIADOS.has(id)?'Registrado':'Confirmar envío','btn-gris');btn.disabled=!COM_ABIERTOS.has(id)||COM_ENVIADOS.has(id);btn.onclick=()=>comRegistrar(id,btn);actions.append(btn);
+    const disponible=!!a.wa&&!!texto&&!COM_ENVIADOS.has(id)&&!COM_EN_CURSO.has(id)&&(COM_MODO!=='general'||COM_SELECCION.has(key));if(disponible){link.href='https://wa.me/'+a.wa+'?text='+encodeURIComponent(texto);link.addEventListener('click',()=>{COM_ABIERTOS.set(id,{a,texto,tipo});setTimeout(comRender,0);});}else link.setAttribute('aria-disabled','true');actions.append(link);
+    {
+      const btn=comElemento('button',COM_ENVIADOS.has(id)?'Registrado':'Confirmar envío','btn-gris');btn.disabled=!COM_ABIERTOS.has(id)||COM_ENVIADOS.has(id)||COM_EN_CURSO.has(id);if(COM_EN_CURSO.has(id))btn.textContent='Registrando...';btn.onclick=()=>comRegistrar(id,btn);actions.append(btn);
+      if(tipo==='GENERAL'&&COM_ENVIADOS.has(id)){const nuevo=comElemento('button','Nuevo mensaje','btn-azul');nuevo.onclick=()=>{COM_ENVIADOS.delete(id);COM_ABIERTOS.delete(id);mensaje('comEstado','Nuevo mensaje habilitado. Abrí WhatsApp y confirmá el envío.','ok');comRender();};actions.append(nuevo);}
     }
+    const hist=comElemento('button','Historial','btn-gris');hist.onclick=()=>comVerHistorial(a);actions.append(hist);
     row.append(actions);lista.append(row);
   }
 }
 async function comRegistrar(id,btn){
-  const rec=COM_ABIERTOS.get(id);if(!rec||COM_ENVIADOS.has(id))return;
+  const rec=COM_ABIERTOS.get(id);if(!rec||COM_ENVIADOS.has(id)||COM_EN_CURSO.has(id))return;
   if(!confirm('¿Confirmás que enviaste el mensaje al tutor '+(rec.a.tutor||'indicado')+' ('+rec.a.telefono+')?'))return;
-  btn.disabled=true;btn.textContent='Registrando...';
+  COM_EN_CURSO.add(id);btn.disabled=true;btn.textContent='Registrando...';
   try{const r=await apiPost({accion:'comRegistrar',dni:rec.a.dni,anio:rec.a.anio,wa:rec.a.wa,tipo:rec.tipo,umbral:rec.tipo==='ALERTA'?rec.a.umbral:0,mensaje:rec.texto});if(!r.ok)throw Error(r.mensaje||'No se pudo registrar.');COM_ENVIADOS.add(id);if(rec.tipo==='ALERTA'){rec.a.avisado=rec.a.umbral;rec.a.pendiente=false;}mensaje('comEstado','Comunicación registrada.','ok');comRender();}
-  catch(e){mensaje('comEstado',e.message,'error');btn.disabled=false;btn.textContent='Confirmar envío';}
+  catch(e){mensaje('comEstado',e.message,'error');}
+  finally{COM_EN_CURSO.delete(id);comRender();}
+}
+comId('comHistDialog').addEventListener('close',()=>{COM_HIST_REQ++;comId('comHistContenido').replaceChildren();});
+function comCerrarHistorial(){
+  COM_HIST_REQ++;
+  const d=comId('comHistDialog');if(d.open)d.close();
+  comId('comHistContenido').replaceChildren();
+}
+async function comVerHistorial(a){
+  const n=++COM_HIST_REQ,d=comId('comHistDialog'),box=comId('comHistContenido');
+  comId('comHistTitulo').textContent='Historial · '+a.alumno+' · '+a.anio;
+  box.replaceChildren(comElemento('p','Consultando registros…','com-msg'));
+  if(!d.open)d.showModal();
+  try{
+    const r=await apiGet({accion:'comHistorial',dni:a.dni,anio:a.anio});
+    if(n!==COM_HIST_REQ||!d.open)return;
+    if(!r.ok)throw Error(r.mensaje||'No se pudo consultar el historial.');
+    box.replaceChildren();
+    box.append(comElemento('p',r.total+' comunicaciones registradas'+(r.total>100?' (últimas 100)':''),'com-summary'));
+    for(const h of r.registros||[]){
+      const row=comElemento('div',null,'com-row'),info=comElemento('div',null,'com-info');
+      info.append(comElemento('strong',h.fecha+' · '+(h.tipo==='ALERTA'?'Aviso de '+h.umbral+' faltas':'Mensaje general')),comElemento('small','Preceptor: '+h.preceptor),comElemento('p',h.mensaje,'com-msg'));
+      row.append(info);box.append(row);
+    }
+  }catch(e){if(n===COM_HIST_REQ&&d.open)box.replaceChildren(comElemento('p',e.message,'com-msg'));}
 }
 
 </script>
