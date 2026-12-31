@@ -1094,8 +1094,22 @@ function comVisibles(){
 }
 function comSeleccionTodos(checked){comVisibles().forEach(a=>{if(checked)COM_SELECCION.add(comClave(a));else COM_SELECCION.delete(comClave(a));});comRender();}
 function comMensaje(a){
-  if(COM_MODO==='alertas'){const saludo=a.tutor?'Hola, '+a.tutor+'.':'Estimado/a tutor/a:';return saludo+' Desde Preceptoría de la E.E.S. N.º 176 informamos que '+a.alumno+' ('+comCursoLabel(a)+') registra '+Number(a.faltas).toLocaleString('es-AR')+' inasistencias en el ciclo '+a.anio+'. '+(a.umbral===15?'Solicitamos que se acerque a la institución para conversar sobre la situación de asistencia.':'Solicitamos acompañar la asistencia a clases y comunicarse con Preceptoría ante cualquier consulta.')+' Saludos.';}
-  return comId('comTexto').value.trim().replace(/\{(alumno|tutor|curso)\}/g,(_,k)=>k==='curso'?comCursoLabel(a):String(a[k]||''));
+  if(COM_MODO==='alertas'){
+    return 'Hola. Desde la E.E.S. N.º 176 informamos que '
+      + a.alumno
+      + ' (' + comCursoLabel(a) + ') registra '
+      + Number(a.faltas).toLocaleString('es-AR')
+      + ' inasistencias en el ciclo ' + a.anio + '. '
+      + (a.umbral===15
+        ? 'Solicitamos que se acerque al colegio para conversar sobre la situación de asistencia.'
+        : 'Solicitamos acompañar la asistencia a clases y comunicarse con el colegio ante cualquier consulta.')
+      + ' Saludos.';
+  }
+
+  return comId('comTexto').value.trim().replace(
+    /\{(alumno|tutor|curso)\}/g,
+    (_,k)=>k==='curso'?comCursoLabel(a):String(a[k]||'')
+  );
 }
 function comRender(){
   const lista=comId('comLista');lista.replaceChildren();
