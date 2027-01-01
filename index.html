@@ -233,7 +233,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
     <button class="btn-verde" onclick="abrirFichas()">📋 Fichas individuales</button>
     <button id="navComunicacion" class="btn-azul" aria-pressed="false" onclick="comAbrir()">💬 Comunicación</button>
     <button id="navAsistencia" class="btn-azul" aria-pressed="false" onclick="manualAbrir()">📅 Asistencia</button>
-    <button class="btn-naranja" onclick="mensualAbrir()">📥 Importar reportes</button>
+    <button class="btn-naranja" onclick="abrirMenuImportaciones()">📥 Importar reportes</button>
     <button class="btn-gris" disabled>📄 Boletín de inasistencia</button>
     <button class="btn-gris" disabled>🧾 Boletín de calificaciones</button>
     <button class="btn-gris" disabled>📊 Centralizadora</button>
@@ -268,14 +268,35 @@ button:disabled{opacity:.45;cursor:not-allowed}
   </dialog>
 </section>
 
+<dialog id="importMenuDialog" aria-labelledby="importMenuTitulo" style="width:min(92vw,560px);max-height:85vh;border:1px solid #cbd5e1;border-radius:12px;padding:18px;box-sizing:border-box">
+  <h2 id="importMenuTitulo">Importar reportes</h2>
+  <div class="modulos" style="grid-template-columns:1fr">
+    <button type="button" class="btn-azul" onclick="comId('importMenuDialog').close();mensualAbrir()">Asistencia mensual (Excel)</button>
+    <button type="button" class="btn-azul" onclick="comId('importMenuDialog').close();abrirImportacionIndividual()">Reporte individual de asistencia (PDF)</button>
+    <button type="button" class="btn-gris" disabled>Boletines de calificaciones (PDF) · Pendiente</button>
+    <button type="button" class="btn-gris" onclick="comId('importMenuDialog').close()">Cerrar</button>
+  </div>
+</dialog>
+<dialog id="importIndividualDialog" aria-labelledby="importIndividualTitulo" style="width:min(92vw,560px);max-height:85vh;overflow:auto;border:1px solid #cbd5e1;border-radius:12px;padding:18px;box-sizing:border-box">
+  <h2 id="importIndividualTitulo">Reporte individual de asistencia</h2>
+  <form id="importIndividualForm">
+    <label for="importIndividualFecha">Fecha hasta la que informa el PDF</label><input type="date" id="importIndividualFecha" required>
+    <label for="importIndividualCurso">Curso y división</label><select id="importIndividualCurso" required><option value="">Elegí un curso</option></select>
+    <label for="importIndividualAlumno">Alumno</label><select id="importIndividualAlumno" required><option value="">Elegí un alumno</option></select>
+    <label for="importIndividualArchivo">PDF del SINIDE</label><input id="importIndividualArchivo" type="file" accept=".pdf,application/pdf" required>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="importIndividualConfirmar" required> Confirmo que el PDF corresponde al alumno y al período.</label>
+    <div class="com-actions"><button type="submit" class="btn-verde" id="importIndividualGuardar">Guardar reporte</button><button type="button" class="btn-gris" id="importIndividualCerrar" onclick="cerrarImportacionIndividual()">Cerrar</button></div>
+    <div class="mensaje" id="importIndividualEstado" role="status" aria-live="polite"></div>
+  </form>
+</dialog>
 <dialog id="mensualDialog" aria-labelledby="mensualTitulo" style="width:min(92vw,760px);max-height:85vh;overflow:auto;border:1px solid #cbd5e1;border-radius:12px;padding:18px;box-sizing:border-box">
   <h2 id="mensualTitulo">Asistencia mensual</h2>
   <form id="mensualForm">
     <label for="mensualArchivo">Reporte mensual de SINIDE (Excel)</label>
     <input id="mensualArchivo" type="file" accept=".xls,.xlsx" required>
     <div class="grid">
-      <div><label for="mensualMes">Mes del reporte</label><input id="mensualMes" type="month" min="2027-01" required></div>
-      <div><label for="mensualCorte">Fecha hasta la que informa</label><input id="mensualCorte" type="date" min="2027-01-01" required></div>
+      <div><label for="mensualMes">Mes del reporte</label><input id="mensualMes" type="month" required></div>
+      <div><label for="mensualCorte">Fecha hasta la que informa</label><input id="mensualCorte" type="date" required></div>
     </div>
     <div class="com-actions"><button id="mensualLeer" type="submit" class="btn-azul">Revisar reporte</button><button id="mensualCerrar" type="button" class="btn-gris" onclick="cerrarDialogoMensual()">Cerrar</button></div>
   </form>
@@ -298,7 +319,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
     <div class="manual-tools"><span id="manualCantidad"></span><button type="button" id="manualTodosP" class="btn-azul" onclick="manualMarcarTodos()">Todos presentes</button><button type="button" id="manualLimpiar" class="btn-gris" onclick="limpiarSeleccionesManual()">Limpiar</button></div>
     <div id="manualLista" class="manual-list" aria-label="Nómina del curso"></div>
     <div id="manualEstado" class="mensaje" role="status" aria-live="polite"></div>
-    <div class="manual-actions"><button id="manualGuardar" type="submit" class="btn-verde" disabled>Guardar asistencia</button><button id="manualConsultar" type="button" class="btn-azul oculto" onclick="manualConsultarEstado()">Consultar última carga</button><button id="manualRecargar" class="btn-gris oculto" type="button" onclick="manualCargarNomina()">Reintentar</button></div>
+    <div class="manual-actions"><button id="manualGuardar" type="submit" class="btn-verde" disabled>Guardar asistencia</button><button id="manualConsultar" type="button" class="btn-azul oculto" onclick="manualConsultarEstado()">Consultar última carga</button><button id="manualRecargar" class="btn-gris oculto" type="button" onclick="manualCargarNomina(Number(comId('manualFecha').value.slice(0,4)))">Reintentar</button></div>
   </form>
 </section>
 
@@ -1264,7 +1285,7 @@ function comElegirReporte(a){
   if(COM_EN_CURSO.size||COM_CARGANDO)return;
   const d=comElemento('dialog'),form=comElemento('form');form.method='dialog';d.append(form);d.style.maxWidth='min(440px,90vw)';d.style.border='1px solid #ccd5df';d.style.borderRadius='12px';d.style.padding='18px';
   form.append(comElemento('h3','Reporte individual'),comElemento('p',a.alumno+' · '+comCursoLabel(a)+' · '+a.anio));
-  const lbl=comElemento('label','Fecha hasta la que informa el PDF');const fecha=comElemento('input');fecha.type='date';fecha.required=true;fecha.min=a.anio+'-01-01';fecha.max=a.anio+'-12-31';fecha.value=a.fechaAsistencia||'';lbl.append(fecha);form.append(lbl);
+  const lbl=comElemento('label','Fecha hasta la que informa el PDF');const fecha=comElemento('input');fecha.type='date';fecha.required=true;fecha.value=a.fechaAsistencia||'';lbl.append(fecha);form.append(lbl);
   const fileLabel=comElemento('label','PDF SINIDE (hasta 2 MB)');const inp=comElemento('input');inp.type='file';inp.accept='.pdf,application/pdf';inp.required=true;fileLabel.append(inp);form.append(fileLabel);
   const checkLabel=comElemento('label');const check=comElemento('input');check.type='checkbox';check.required=true;checkLabel.append(check,document.createTextNode(' Verifiqué que el PDF corresponde al alumno y refleja las faltas del período.'));form.append(checkLabel);
   const row=comElemento('div',null,'com-actions'),guardar=comElemento('button','Guardar reporte','btn-azul'),cancelar=comElemento('button','Cancelar','btn-gris');guardar.type='submit';cancelar.type='button';cancelar.onclick=()=>d.close();row.append(guardar,cancelar);form.append(row);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});
@@ -1299,7 +1320,7 @@ comId('mensualMes').addEventListener('change',()=>{
   const m=comId('mensualMes').value;if(!m)return;const [a,b]=m.split('-').map(Number);
   const last=new Date(Date.UTC(a,b,0)).getUTCDate(),end=m+'-'+String(last).padStart(2,'0');
   const now=new Date(),hoy=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
-  const c=comId('mensualCorte');c.min=m+'-01';c.max=end<hoy?end:hoy;c.value=c.max>=c.min?c.max:'';
+  const c=comId('mensualCorte');c.value=m===hoy.slice(0,7)?hoy:end;
 });
 comId('mensualForm').addEventListener('submit',async e=>{
   e.preventDefault();if(MENSUAL_OCUPADO)return;
@@ -1366,7 +1387,7 @@ async function mensualDecidir(a,dni,decision,sel){
 }
 
 /* Carga por curso: no abre archivos o ventanas, ni realiza consultas repetitivas. */
-let MANUAL_ALUMNOS=[],MANUAL_MODO='clases',MANUAL_BUSY=false,MANUAL_CARGADO=false,MANUAL_HABILITADO=false,MANUAL_ULTIMA=null,MANUAL_REINTENTO=null;
+let MANUAL_ALUMNOS=[],MANUAL_MODO='clases',MANUAL_BUSY=false,MANUAL_CARGADO=false,MANUAL_HABILITADO=false,MANUAL_ULTIMA=null,MANUAL_REINTENTO=null,MANUAL_ANIO=0;
 const MANUAL_OPCIONES={
  clases:[['','Sin marcar'],['P|0','Presente'],['A|1','Falta'],['T|0.5','Tardanza'],['R|0.5','Retiro'],['SC|0','Sin clases']],
  ef:[['','Sin marcar'],['EF|0.5','Falta (½)'],['EF|0','Quitar falta']],
@@ -1380,7 +1401,7 @@ function manualMensajeError(e){
 }
 async function manualPost(datos){
  const ctrl=typeof AbortController==='function'?new AbortController():null;
- const tm=ctrl?setTimeout(()=>ctrl.abort(),30000):null;
+ const tm=ctrl?setTimeout(()=>ctrl.abort(),90000):null;
  try{
    if(!CODIGO_ACCESO)throw Error('Falta el acceso del preceptor.');
    const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...datos,acceso:CODIGO_ACCESO}),...(ctrl?{signal:ctrl.signal}:{})});
@@ -1393,7 +1414,7 @@ function manualRegistros(){
 function manualActualizar(){
  const count=manualRegistros().length,total=comId('manualLista').querySelectorAll('select').length;
  comId('manualCantidad').textContent=total?count+' de '+total+' marcados':'';
- comId('manualGuardar').disabled=MANUAL_BUSY||!MANUAL_HABILITADO||!count||!comId('manualFecha').value;
+ comId('manualGuardar').disabled=MANUAL_BUSY||!MANUAL_HABILITADO||!count||!comId('manualFecha').value||Number(comId('manualFecha').value.slice(0,4))!==MANUAL_ANIO;
  comId('manualGuardar').textContent=(MANUAL_MODO==='j'?'Guardar justificaciones':'Guardar asistencia')+(count?' ('+count+')':'');
 }
 function manualControles(b){
@@ -1423,19 +1444,19 @@ function manualModo(modo){
 function limpiarSeleccionesManual(){if(MANUAL_BUSY)return;for(const sel of comId('manualLista').querySelectorAll('select')){sel.value='';sel.parentElement.classList.remove('marcada');}manualActualizar();}
 function manualMarcarTodos(){if(MANUAL_BUSY||MANUAL_MODO!=='clases')return;for(const sel of comId('manualLista').querySelectorAll('select')){sel.value='P|0';sel.parentElement.classList.add('marcada');}manualActualizar();}
 async function manualAbrir(){comMostrarModulo('asistencia');if(!MANUAL_CARGADO&&!MANUAL_BUSY)await manualCargarNomina();}
-async function manualCargarNomina(){
+async function manualCargarNomina(anio){
  if(MANUAL_BUSY)return;manualControles(true);comId('manualRecargar').classList.add('oculto');mensaje('manualEstado','Cargando alumnos...','cargando');
  try{
-   const r=await manualPost({accion:'asistenciaManualSimpleNomina'});MANUAL_ALUMNOS=Array.isArray(r.alumnos)?r.alumnos:[];MANUAL_HABILITADO=r.habilitado===true;MANUAL_CARGADO=true;
+   const r=await manualPost({accion:'asistenciaManualSimpleNomina',anio:anio||undefined});MANUAL_ANIO=Number(r.anio||0);MANUAL_ALUMNOS=Array.isArray(r.alumnos)?r.alumnos:[];MANUAL_HABILITADO=r.habilitado===true;MANUAL_CARGADO=true;
    const el=comId('manualCurso'),anterior=el.value;el.replaceChildren(new Option('Elegí un curso',''));
    for(const curso of [...new Set(MANUAL_ALUMNOS.map(a=>a.curso))])el.add(new Option(curso,curso));
    if([...el.options].some(o=>o.value===anterior)&&anterior)el.value=anterior;else if(el.options.length>1)el.selectedIndex=1;
-   const f=comId('manualFecha');f.min=r.hoy.slice(0,4)+'-01-01';f.max=r.hoy;f.value=r.hoy;manualRender();
-   mensaje('manualEstado',!MANUAL_HABILITADO?'Vista de prueba. La carga estará habilitada desde el ciclo 2027.':!MANUAL_ALUMNOS.length?'No hay alumnos disponibles para tus cursos.':'',MANUAL_HABILITADO?'':'cargando');
+   const f=comId('manualFecha');if(!f.value&&Number(r.hoy.slice(0,4))===MANUAL_ANIO)f.value=r.hoy;manualRender();
+   mensaje('manualEstado',!MANUAL_ALUMNOS.length?'No hay alumnos autorizados para el ciclo elegido.':!f.value?'Nómina del ciclo '+MANUAL_ANIO+'. Elegí la fecha de asistencia.':'Nómina del ciclo '+MANUAL_ANIO,MANUAL_ALUMNOS.length?'ok':'error');
  }catch(e){MANUAL_CARGADO=false;MANUAL_HABILITADO=false;mensaje('manualEstado',manualMensajeError(e),'error');comId('manualRecargar').classList.remove('oculto');}finally{manualControles(false);}
 }
 comId('manualCurso').addEventListener('change',manualRender);
-comId('manualFecha').addEventListener('change',manualActualizar);
+comId('manualFecha').addEventListener('change',()=>{const anio=Number(comId('manualFecha').value.slice(0,4));if(anio&&anio!==MANUAL_ANIO)manualCargarNomina(anio);else manualActualizar();});
 function manualId(){
  if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID();
  return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);
@@ -1456,6 +1477,31 @@ async function manualConsultarEstado(){
  try{const r=await manualPost({accion:'asistenciaManualLoteEstado',lote:MANUAL_ULTIMA});mensaje('manualEstado',r.aplicadas+' guardados'+(r.pendientes?' · '+r.pendientes+' pendientes':'')+(r.revisar?' · '+r.revisar+' requieren revisión':''),r.revisar?'error':r.pendientes?'cargando':'ok');}
  catch(e){mensaje('manualEstado',manualMensajeError(e),'error');}finally{manualControles(false);}
 }
+
+/* Importaciones: selección directa del archivo y su ciclo. */
+let IND_ALUMNOS=[],IND_BUSY=false,IND_ANIO=0;
+function abrirMenuImportaciones(){comId('importMenuDialog').showModal();}
+function cerrarImportacionIndividual(){if(!IND_BUSY)comId('importIndividualDialog').close();}
+async function abrirImportacionIndividual(){
+ const d=comId('importIndividualDialog');if(!d.open)d.showModal();
+ const f=comId('importIndividualFecha');await individualNomina(Number(f.value.slice(0,4))||0);
+}
+function individualBloquear(b){IND_BUSY=b;for(const id of ['importIndividualFecha','importIndividualCurso','importIndividualAlumno','importIndividualArchivo','importIndividualConfirmar','importIndividualGuardar','importIndividualCerrar'])comId(id).disabled=b;}
+function individualAlumnos(){const el=comId('importIndividualAlumno'),curso=comId('importIndividualCurso').value;el.replaceChildren(new Option('Elegí un alumno',''));for(const a of IND_ALUMNOS.filter(a=>a.curso===curso))el.add(new Option(a.alumno,a.dni));}
+async function individualNomina(anio){
+ if(IND_BUSY)return;individualBloquear(true);mensaje('importIndividualEstado','Cargando alumnos...','cargando');
+ try{const r=await manualPost({accion:'asistenciaManualSimpleNomina',anio:anio||undefined});IND_ANIO=Number(r.anio||0);IND_ALUMNOS=r.alumnos||[];const sel=comId('importIndividualCurso');sel.replaceChildren(new Option('Elegí un curso',''));for(const curso of new Set(IND_ALUMNOS.map(a=>a.curso)))sel.add(new Option(curso,curso));if(sel.options.length===2)sel.selectedIndex=1;individualAlumnos();const f=comId('importIndividualFecha');if(!f.value&&Number(r.hoy.slice(0,4))===IND_ANIO)f.value=r.hoy;mensaje('importIndividualEstado',IND_ALUMNOS.length?'Nómina del ciclo '+IND_ANIO:'No hay alumnos autorizados para ese ciclo.',IND_ALUMNOS.length?'ok':'error');}catch(e){mensaje('importIndividualEstado',e.message,'error');}finally{individualBloquear(false);}
+}
+comId('importIndividualFecha').addEventListener('change',()=>{const a=Number(comId('importIndividualFecha').value.slice(0,4));if(a&&a!==IND_ANIO)individualNomina(a);});
+comId('importIndividualCurso').addEventListener('change',individualAlumnos);
+comId('importIndividualDialog').addEventListener('cancel',e=>{if(IND_BUSY)e.preventDefault();});
+comId('importIndividualForm').addEventListener('submit',async e=>{
+ e.preventDefault();if(IND_BUSY)return;const dni=comId('importIndividualAlumno').value,fecha=comId('importIndividualFecha').value,file=comId('importIndividualArchivo').files[0],a=IND_ALUMNOS.find(a=>a.dni===dni&&a.curso===comId('importIndividualCurso').value);
+ if(!a||Number(fecha.slice(0,4))!==IND_ANIO||!file||file.size>2097152||!(/\.pdf$/i.test(file.name))||!(file.name.match(/\d+/g)||[]).includes(dni)){mensaje('importIndividualEstado','Revisá el alumno, el ciclo y el PDF con DNI en su nombre (hasta 2 MB).','error');return;}
+ individualBloquear(true);mensaje('importIndividualEstado','Guardando reporte...','cargando');
+ try{const pdf=await new Promise((res,rej)=>{const reader=new FileReader();reader.onload=()=>res(String(reader.result).split(',')[1]);reader.onerror=()=>rej(Error('No se pudo leer el archivo.'));reader.readAsDataURL(file);});const r=await manualPost({accion:'comReporteGuardar',dni,anio:IND_ANIO,nombre:file.name,fechaCorte:fecha,pdf});mensaje('importIndividualEstado','Reporte guardado.','ok');comId('importIndividualArchivo').value='';comId('importIndividualConfirmar').checked=false;}catch(e){mensaje('importIndividualEstado',e.message,'error');}finally{individualBloquear(false);}
+});
+
 </script>
 </body>
 </html>
