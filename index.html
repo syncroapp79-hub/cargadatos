@@ -277,7 +277,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
       <div><label for="mensualMes">Mes del reporte</label><input id="mensualMes" type="month" min="2027-01" required></div>
       <div><label for="mensualCorte">Fecha hasta la que informa</label><input id="mensualCorte" type="date" min="2027-01-01" required></div>
     </div>
-    <div class="com-actions"><button id="mensualLeer" type="submit" class="btn-azul">Revisar reporte</button><button id="mensualCerrar" type="button" class="btn-gris" onclick="mensualCerrar()">Cerrar</button></div>
+    <div class="com-actions"><button id="mensualLeer" type="submit" class="btn-azul">Revisar reporte</button><button id="mensualCerrar" type="button" class="btn-gris" onclick="cerrarDialogoMensual()">Cerrar</button></div>
   </form>
   <div id="mensualEstado" class="mensaje" role="status" aria-live="polite"></div>
   <div id="mensualResultados"></div>
@@ -295,7 +295,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
       <div><label for="manualCurso">Curso y división</label><select required id="manualCurso"><option value="">Elegí un curso</option></select></div>
       <div><label for="manualFecha">Fecha</label><input required id="manualFecha" type="date"></div>
     </div>
-    <div class="manual-tools"><span id="manualCantidad"></span><button type="button" id="manualTodosP" class="btn-azul" onclick="manualMarcarTodos()">Todos presentes</button><button type="button" id="manualLimpiar" class="btn-gris" onclick="manualLimpiar()">Limpiar</button></div>
+    <div class="manual-tools"><span id="manualCantidad"></span><button type="button" id="manualTodosP" class="btn-azul" onclick="manualMarcarTodos()">Todos presentes</button><button type="button" id="manualLimpiar" class="btn-gris" onclick="limpiarSeleccionesManual()">Limpiar</button></div>
     <div id="manualLista" class="manual-list" aria-label="Nómina del curso"></div>
     <div id="manualEstado" class="mensaje" role="status" aria-live="polite"></div>
     <div class="manual-actions"><button id="manualGuardar" type="submit" class="btn-verde" disabled>Guardar asistencia</button><button id="manualConsultar" type="button" class="btn-azul oculto" onclick="manualConsultarEstado()">Consultar última carga</button><button id="manualRecargar" class="btn-gris oculto" type="button" onclick="manualCargarNomina()">Reintentar</button></div>
@@ -1288,7 +1288,7 @@ function mensualAbrir(){
   const d=comId('mensualDialog');
   if(!d.open)d.showModal();
 }
-function mensualCerrar(){if(MENSUAL_OCUPADO)return;comId('mensualDialog').close();}
+function cerrarDialogoMensual(){if(MENSUAL_OCUPADO)return;comId('mensualDialog').close();}
 function mensualBloquear(b){
   MENSUAL_OCUPADO=b;
   for(const id of ['mensualLeer','mensualCerrar','mensualArchivo','mensualMes','mensualCorte'])comId(id).disabled=b;
@@ -1420,7 +1420,7 @@ function manualModo(modo){
  for(const [id,m] of [['manualTabClases','clases'],['manualTabEF','ef'],['manualTabJ','j']])comId(id).setAttribute('aria-pressed',String(m===modo));
  manualRender();
 }
-function manualLimpiar(){if(MANUAL_BUSY)return;for(const sel of comId('manualLista').querySelectorAll('select')){sel.value='';sel.parentElement.classList.remove('marcada');}manualActualizar();}
+function limpiarSeleccionesManual(){if(MANUAL_BUSY)return;for(const sel of comId('manualLista').querySelectorAll('select')){sel.value='';sel.parentElement.classList.remove('marcada');}manualActualizar();}
 function manualMarcarTodos(){if(MANUAL_BUSY||MANUAL_MODO!=='clases')return;for(const sel of comId('manualLista').querySelectorAll('select')){sel.value='P|0';sel.parentElement.classList.add('marcada');}manualActualizar();}
 async function manualAbrir(){comMostrarModulo('asistencia');if(!MANUAL_CARGADO&&!MANUAL_BUSY)await manualCargarNomina();}
 async function manualCargarNomina(){
