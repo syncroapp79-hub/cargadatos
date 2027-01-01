@@ -176,6 +176,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 /* Comunicación: mismo estilo del panel, optimizado para celular */
 .modulos button[aria-pressed="true"]{outline:3px solid #93c5fd;outline-offset:2px}
 .com-tabs,.com-filtros,.com-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#consultaReporteAcciones{margin-top:12px} #consultaReporteAcciones a{display:flex;align-items:center;justify-content:center;min-height:44px;padding:10px 12px;border-radius:8px;text-decoration:none;text-align:center;font-weight:600;box-sizing:border-box;flex:1}
 .com-tabs button{flex:1;min-width:140px;background:#e2e8f0;color:#0f172a}
 .com-tabs button[aria-pressed="true"]{background:#2563eb;color:white}
 .com-filtros{align-items:flex-end;margin:14px 0}
@@ -234,7 +235,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
     <button id="navComunicacion" class="btn-azul" aria-pressed="false" onclick="comAbrir()">💬 Comunicación</button>
     <button id="navAsistencia" class="btn-azul" aria-pressed="false" onclick="manualAbrir()">📅 Asistencia</button>
     <button class="btn-naranja" onclick="abrirMenuImportaciones()">📥 Importar reportes</button>
-    <button class="btn-gris" disabled>📄 Boletín de inasistencia</button>
+    <button class="btn-azul" type="button" onclick="abrirConsultaReporte()">📄 Boletín de inasistencia</button>
     <button class="btn-gris" disabled>🧾 Boletín de calificaciones</button>
     <button class="btn-gris" disabled>📊 Centralizadora</button>
   </div>
@@ -275,6 +276,20 @@ button:disabled{opacity:.45;cursor:not-allowed}
     <button type="button" class="btn-azul" onclick="comId('importMenuDialog').close();abrirImportacionIndividual()">Reporte individual de asistencia (PDF)</button>
     <button type="button" class="btn-gris" disabled>Boletines de calificaciones (PDF) · Pendiente</button>
     <button type="button" class="btn-gris" onclick="comId('importMenuDialog').close()">Cerrar</button>
+  </div>
+</dialog>
+<dialog id="consultaReporteDialog" aria-labelledby="consultaReporteTitulo" style="width:min(92vw,560px);max-height:85vh;overflow:auto;border:1px solid #cbd5e1;border-radius:12px;padding:18px;box-sizing:border-box">
+  <h2 id="consultaReporteTitulo">Boletín de inasistencia</h2>
+  <form id="consultaReporteForm">
+    <label for="consultaReporteAnio">Ciclo lectivo</label><input id="consultaReporteAnio" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required>
+    <label for="consultaReporteCurso">Curso y división</label><select id="consultaReporteCurso" required><option value="">Elegí un curso</option></select>
+    <label for="consultaReporteAlumno">Alumno</label><select id="consultaReporteAlumno" required><option value="">Elegí un alumno</option></select>
+    <div class="com-actions"><button id="consultaReporteBuscar" type="submit" class="btn-azul">Consultar</button><button id="consultaReporteCerrar" type="button" class="btn-gris" onclick="cerrarConsultaReporte()">Cerrar</button></div>
+  </form>
+  <div class="mensaje" id="consultaReporteEstado" role="status" aria-live="polite"></div>
+  <div id="consultaReporteAcciones" class="com-actions oculto">
+    <a id="consultaReporteAbrir" class="btn-azul" target="_blank" rel="noopener noreferrer">Abrir / imprimir PDF</a>
+    <a id="consultaReporteDescargar" class="btn-verde" download>Descargar PDF</a>
   </div>
 </dialog>
 <dialog id="importIndividualDialog" aria-labelledby="importIndividualTitulo" style="width:min(92vw,560px);max-height:85vh;overflow:auto;border:1px solid #cbd5e1;border-radius:12px;padding:18px;box-sizing:border-box">
@@ -1541,11 +1556,75 @@ comId('importIndividualForm').addEventListener('submit',async e=>{
  e.preventDefault();if(IND_BUSY)return;const dni=comId('importIndividualAlumno').value,fecha=comId('importIndividualFecha').value,file=comId('importIndividualArchivo').files[0],a=IND_ALUMNOS.find(a=>String(a.dni)===dni&&a.curso===comId('importIndividualCurso').value);
  if(!a||Number(fecha.slice(0,4))!==IND_ANIO||!file||file.size>2097152||!(/\.pdf$/i.test(file.name))||!(file.name.match(/\d+/g)||[]).includes(dni)){mensaje('importIndividualEstado','Revisá el alumno, el ciclo y el PDF con DNI en su nombre (hasta 2 MB).','error');return;}
  individualBloquear(true);mensaje('importIndividualEstado','Guardando reporte...','cargando');
- try{const pdf=await new Promise((res,rej)=>{const reader=new FileReader();reader.onload=()=>res(String(reader.result).split(',')[1]);reader.onerror=()=>rej(Error('No se pudo leer el archivo.'));reader.readAsDataURL(file);});const r=await manualPost({accion:'comReporteGuardar',dni,anio:IND_ANIO,nombre:file.name,fechaCorte:fecha,pdf});mensaje('importIndividualEstado','Reporte guardado.','ok');comId('importIndividualArchivo').value='';comId('importIndividualConfirmar').checked=false;}catch(e){mensaje('importIndividualEstado',e.message,'error');}finally{individualBloquear(false);}
+ try{const pdf=await new Promise((res,rej)=>{const reader=new FileReader();reader.onload=()=>res(String(reader.result).split(',')[1]);reader.onerror=()=>rej(Error('No se pudo leer el archivo.'));reader.readAsDataURL(file);});const r=await manualPost({accion:'comReporteGuardar',dni,anio:IND_ANIO,nombre:file.name,fechaCorte:fecha,pdf});mensaje('importIndividualEstado',r.reporteListo===false?'Reporte guardado. No cubre toda la asistencia registrada.':'Reporte guardado.',r.reporteListo===false?'cargando':'ok');comId('importIndividualArchivo').value='';comId('importIndividualConfirmar').checked=false;}catch(e){mensaje('importIndividualEstado',e.message,'error');}finally{individualBloquear(false);}
+});
+
+
+/* Consulta de boletines de inasistencia. Los PDF no se guardan en el dispositivo salvo descarga expresa. */
+let REP_ALUMNOS=[],REP_ANIO=0,REP_BUSY=false,REP_URL='';
+function reporteLimpiar(){
+ const url=REP_URL;REP_URL='';
+ if(url)setTimeout(()=>URL.revokeObjectURL(url),60000);
+ for(const id of ['consultaReporteAbrir','consultaReporteDescargar'])comId(id).removeAttribute('href');
+ comId('consultaReporteAcciones').classList.add('oculto');limpiarMensaje('consultaReporteEstado');
+}
+function reporteBloquear(b){
+ REP_BUSY=b;
+ for(const id of ['consultaReporteAnio','consultaReporteCurso','consultaReporteAlumno','consultaReporteBuscar','consultaReporteCerrar'])comId(id).disabled=b;
+}
+function reporteAlumnos(){
+ reporteLimpiar();const curso=comId('consultaReporteCurso').value,al=comId('consultaReporteAlumno');
+ al.replaceChildren(new Option('Elegí un alumno',''));
+ for(const a of REP_ALUMNOS.filter(a=>a.curso===curso))al.add(new Option(a.alumno,String(a.dni)));
+}
+async function reporteNomina(anio){
+ if(REP_BUSY)return;
+ reporteLimpiar();reporteBloquear(true);mensaje('consultaReporteEstado','Cargando alumnos...','cargando');
+ try{
+  const r=await manualPost({accion:'asistenciaManualSimpleNomina',anio:anio||undefined});REP_ANIO=Number(r.anio||0);REP_ALUMNOS=Array.isArray(r.alumnos)?r.alumnos:[];
+  comId('consultaReporteAnio').value=String(REP_ANIO||anio||'');
+  const el=comId('consultaReporteCurso'),anterior=el.value;el.replaceChildren(new Option('Elegí un curso',''));
+  for(const c of new Set(REP_ALUMNOS.map(a=>a.curso)))el.add(new Option(c,c));
+  if(anterior&&[...el.options].some(o=>o.value===anterior))el.value=anterior;else if(el.options.length===2)el.selectedIndex=1;
+  reporteAlumnos();
+  if(!REP_ALUMNOS.length)mensaje('consultaReporteEstado','No hay alumnos autorizados para este ciclo.','error');
+ }catch(e){REP_ALUMNOS=[];REP_ANIO=0;comId('consultaReporteCurso').replaceChildren(new Option('Elegí un curso',''));reporteAlumnos();mensaje('consultaReporteEstado',manualMensajeError(e),'error');}
+ finally{reporteBloquear(false);}
+}
+async function abrirConsultaReporte(){
+ const d=comId('consultaReporteDialog');if(d.open)return;d.showModal();
+ const anio=Number(comId('consultaReporteAnio').value);await reporteNomina(anio||0);
+}
+function cerrarConsultaReporte(){if(!REP_BUSY)comId('consultaReporteDialog').close();}
+comId('consultaReporteDialog').addEventListener('close',reporteLimpiar);
+comId('consultaReporteDialog').addEventListener('cancel',e=>{if(REP_BUSY)e.preventDefault();});
+comId('consultaReporteAnio').addEventListener('change',()=>{
+ const v=comId('consultaReporteAnio').value.trim();reporteLimpiar();
+ if(/^\d{4}$/.test(v)&&Number(v)!==REP_ANIO)reporteNomina(Number(v));
+ else if(!/^\d{4}$/.test(v))mensaje('consultaReporteEstado','Ingresá un año de cuatro cifras.','error');
+});
+comId('consultaReporteCurso').addEventListener('change',reporteAlumnos);
+comId('consultaReporteAlumno').addEventListener('change',reporteLimpiar);
+comId('consultaReporteForm').addEventListener('submit',async e=>{
+ e.preventDefault();if(REP_BUSY)return;
+ const anio=Number(comId('consultaReporteAnio').value),curso=comId('consultaReporteCurso').value,dni=comId('consultaReporteAlumno').value;
+ if(anio!==REP_ANIO||!REP_ALUMNOS.some(a=>String(a.dni)===dni&&a.curso===curso)){mensaje('consultaReporteEstado','Revisá el ciclo, curso y alumno.','error');return;}
+ reporteLimpiar();reporteBloquear(true);mensaje('consultaReporteEstado','Consultando reporte...','cargando');
+ try{
+  const r=await manualPost({accion:'comReporteDescargar',dni,anio});if(!r.pdf)throw Error('El alumno no tiene reporte cargado para este ciclo.');
+  const bytes=Uint8Array.from(atob(r.pdf),c=>c.charCodeAt(0));if(bytes.length<10||String.fromCharCode(...bytes.slice(0,5))!=='%PDF-')throw Error('El reporte no es un PDF válido.');
+  REP_URL=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));const abrir=comId('consultaReporteAbrir'),descargar=comId('consultaReporteDescargar');
+  abrir.href=REP_URL;descargar.href=REP_URL;descargar.download=r.nombre||'Boletin_de_inasistencias.pdf';
+  comId('consultaReporteAcciones').classList.remove('oculto');
+  const estado=r.historico?'Reporte histórico: fecha de corte no verificada.':r.reporteFecha?'Reporte hasta '+fechaMostrar(r.reporteFecha)+(r.reporteListo?' · Actualizado.':' · No cubre toda la asistencia registrada.'):'Reporte disponible. Verificá la fecha del documento.';
+  mensaje('consultaReporteEstado',estado,r.reporteListo?'ok':'cargando');
+ }catch(e){mensaje('consultaReporteEstado',manualMensajeError(e),'error');}
+ finally{reporteBloquear(false);}
 });
 
 </script>
 </body>
 </html>
+
 
 
