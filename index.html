@@ -316,7 +316,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
       <div><label for="manualCurso">Curso y división</label><select required id="manualCurso"><option value="">Elegí un curso</option></select></div>
       <div><label for="manualFecha">Fecha</label><input required id="manualFecha" type="date"></div>
     </div>
-    <div class="manual-tools"><span id="manualCantidad"></span><button type="button" id="manualTodosP" class="btn-azul" onclick="manualMarcarTodos()">Todos presentes</button><button type="button" id="manualLimpiar" class="btn-gris" onclick="limpiarSeleccionesManual()">Limpiar</button></div>
+    <div class="manual-tools"><span id="manualCantidad"></span><button type="button" id="manualTodosP" class="btn-azul" onclick="manualMarcarTodos('P|0')">Todos presentes</button><button type="button" id="manualTodosA" class="btn-azul" onclick="manualMarcarTodos('A|1')">Todos ausentes</button><button type="button" id="manualTodosSC" class="btn-gris" onclick="manualMarcarTodos('SC|0')">Sin clases</button><button type="button" id="manualLimpiar" class="btn-gris" onclick="limpiarSeleccionesManual()">Limpiar</button></div>
     <div id="manualLista" class="manual-list" aria-label="Nómina del curso"></div>
     <div id="manualEstado" class="mensaje" role="status" aria-live="polite"></div>
     <div class="manual-actions"><button id="manualGuardar" type="submit" class="btn-verde" disabled>Guardar asistencia</button><button id="manualConsultar" type="button" class="btn-azul oculto" onclick="manualConsultarEstado()">Consultar última carga</button><button id="manualRecargar" class="btn-gris oculto" type="button" onclick="manualCargarNomina(Number(comId('manualFecha').value.slice(0,4)))">Reintentar</button></div>
@@ -1419,7 +1419,7 @@ function manualActualizar(){
 }
 function manualControles(b){
  MANUAL_BUSY=b;
- for(const id of ['manualCurso','manualFecha','manualTabClases','manualTabEF','manualTabJ','manualTodosP','manualLimpiar','manualConsultar','manualRecargar'])comId(id).disabled=b;
+ for(const id of ['manualCurso','manualFecha','manualTabClases','manualTabEF','manualTabJ','manualTodosP','manualTodosA','manualTodosSC','manualLimpiar','manualConsultar','manualRecargar'])comId(id).disabled=b;
  comId('manualLista').querySelectorAll('select').forEach(e=>e.disabled=b);
  manualActualizar();
 }
@@ -1433,7 +1433,7 @@ function manualRender(){
   sel.addEventListener('change',()=>{row.classList.toggle('marcada',!!sel.value);manualActualizar();});
   row.append(label,sel);fragment.append(row);
  }
- lista.append(fragment);comId('manualTodosP').classList.toggle('oculto',MANUAL_MODO!=='clases'||!alumnos.length);comId('manualLimpiar').classList.toggle('oculto',!alumnos.length);manualActualizar();
+ lista.append(fragment);for(const id of ['manualTodosP','manualTodosA','manualTodosSC'])comId(id).classList.toggle('oculto',MANUAL_MODO!=='clases'||!alumnos.length);comId('manualLimpiar').classList.toggle('oculto',!alumnos.length);manualActualizar();
 }
 function manualModo(modo){
  if(MANUAL_BUSY||!MANUAL_OPCIONES[modo])return;
@@ -1442,7 +1442,7 @@ function manualModo(modo){
  manualRender();
 }
 function limpiarSeleccionesManual(){if(MANUAL_BUSY)return;for(const sel of comId('manualLista').querySelectorAll('select')){sel.value='';sel.parentElement.classList.remove('marcada');}manualActualizar();}
-function manualMarcarTodos(){if(MANUAL_BUSY||MANUAL_MODO!=='clases')return;for(const sel of comId('manualLista').querySelectorAll('select')){sel.value='P|0';sel.parentElement.classList.add('marcada');}manualActualizar();}
+function manualMarcarTodos(valor='P|0'){if(MANUAL_BUSY||MANUAL_MODO!=='clases'||!['P|0','A|1','SC|0'].includes(valor))return;for(const sel of comId('manualLista').querySelectorAll('select')){sel.value=valor;sel.parentElement.classList.add('marcada');}manualActualizar();}
 async function manualAbrir(){comMostrarModulo('asistencia');if(!MANUAL_CARGADO&&!MANUAL_BUSY)await manualCargarNomina();}
 async function manualCargarNomina(anio){
  if(MANUAL_BUSY)return;manualControles(true);comId('manualRecargar').classList.add('oculto');mensaje('manualEstado','Cargando alumnos...','cargando');
