@@ -1938,6 +1938,7 @@ function accionDocumentoNotas(tipo){
   const base='https://docs.google.com/spreadsheets/d/'+encodeURIComponent(id);
   if(tipo==='editar'){window.open(base+'/edit#gid='+d.gid,'_blank','noopener,noreferrer');return;}
   const p=new URLSearchParams({format:'pdf',size:'A4',portrait:'true',scale:'4',fitw:'true',sheetnames:'false',printtitle:'false',pagenumbers:'false',gridlines:'false',fzr:'false',attachment:tipo==='pdf'?'true':'false',gid:String(d.gid),r1:'0',c1:'0',r2:String(d.filas),c2:String(d.columnas)});
+  if(d.instancia==='PLANILLA')for(const key of ['r1','c1','r2','c2'])p.delete(key);
   window.open(base+'/export?'+p,'_blank','noopener,noreferrer');
 }
 
