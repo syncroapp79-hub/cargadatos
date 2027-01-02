@@ -274,10 +274,22 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <div class="modulos" style="grid-template-columns:1fr">
     <button type="button" class="btn-azul" onclick="comId('importMenuDialog').close();mensualAbrir()">Asistencia mensual (Excel)</button>
     <button type="button" class="btn-azul" onclick="comId('importMenuDialog').close();abrirImportacionIndividual()">Reporte individual SINIDE (PDF) · versión reducida</button>
-    <button type="button" class="btn-gris" disabled>Boletines de calificaciones (PDF) · Pendiente</button>
+    <button type="button" class="btn-azul" onclick="comId('importMenuDialog').close();gradeAbrir()">Boletines de calificaciones (PDF)</button>
     <button type="button" class="btn-gris" onclick="comId('importMenuDialog').close()">Cerrar</button>
   </div>
 </dialog>
+<dialog id="gradeImportDialog" aria-labelledby="gradeTitle" style="width:min(95vw,800px);max-height:90vh;overflow:auto;border:1px solid #cbd5e1;border-radius:12px;padding:18px;box-sizing:border-box">
+<h2 id="gradeTitle">Importar boletines de calificaciones</h2>
+<p>Seleccioná hasta 20 PDF grupales del SINIDE. Se conservan las dos páginas de cada alumno. Los boletines se guardan para consultar, imprimir o enviar por WhatsApp; esta opción no modifica las notas.</p>
+<label for="gradeYear">Ciclo lectivo</label><input id="gradeYear" type="number" inputmode="numeric">
+<label for="gradePeriod">Período del boletín</label><select id="gradePeriod"><option>1er cuatrimestre</option><option>2do cuatrimestre</option><option>Diciembre</option><option>Marzo</option><option>Otra instancia</option></select>
+<label for="gradeFiles">PDF de SINIDE</label><input id="gradeFiles" type="file" accept=".pdf,application/pdf" multiple>
+<div class="com-actions"><button id="gradeRead" type="button" class="btn-azul">Leer y revisar</button><button id="gradeClose" type="button" class="btn-gris">Cerrar</button></div>
+<div id="gradeStatus" class="mensaje" role="status" aria-live="polite"></div>
+<div id="gradeReview"></div>
+<div class="com-actions"><button id="gradeSave" type="button" class="btn-verde" disabled>Guardar seleccionados</button><button id="gradeStop" type="button" class="btn-gris" hidden>Detener lote</button><button id="gradeNext" type="button" class="btn-azul" disabled>Omitir / siguiente PDF</button></div>
+</dialog>
+
 <dialog id="bwDialog" aria-labelledby="bwTitulo" style="width:min(95vw,850px);max-height:90vh;overflow:auto;border:1px solid #cbd5e1;border-radius:12px;padding:18px;box-sizing:border-box">
   <h2 id="bwTitulo">Boletines</h2>
   <div class="grid"><div><label for="bwAnio">Ciclo lectivo</label><input id="bwAnio" type="text" inputmode="numeric" maxlength="4"></div><div><label for="bwCurso">Curso y división</label><select id="bwCurso"><option value="">Elegí un curso</option></select></div></div>
@@ -1763,9 +1775,79 @@ async function bwContinuarLote(){
 }
 bw('bwAnio').addEventListener('change',()=>{bwFechas();bwCargar();});bw('bwCurso').addEventListener('change',()=>{bw('bwPdfAccion').replaceChildren();BW_SELECCION.clear();if(bwLoteActual()){bw('bwDesde').value=BW_LOTE.desde;bw('bwHasta').value=BW_LOTE.hasta;}else bwFechas();bwRender();});bw('bwActualizar').onclick=bwCargar;bw('bwGenerarCurso').onclick=()=>bwGenerar(bwVisibles());bw('bwGenerarSeleccion').onclick=()=>bwGenerar(bwVisibles().filter(a=>BW_SELECCION.has(String(a.dni))));bw('bwContinuar').onclick=bwContinuarLote;bw('bwVerificar').onclick=bwCargar;bw('bwCerrarLote').onclick=bwCerrarLote;bw('bwDetener').onclick=()=>{BW_STOP=true;};bw('bwCerrar').onclick=()=>{if(!BW_BUSY)bw('bwDialog').close();};bw('bwDialog').addEventListener('cancel',e=>{if(BW_BUSY)e.preventDefault();});bw('bwDialog').addEventListener('close',()=>{bwLimpiar();bw('bwPdfAccion').replaceChildren();});
 
+/* Importación de boletines: procesamiento local y guardado individual. */
+let GI={files:[],i:0,rows:[],busy:false,stop:false,lib:null,roster:[],year:0,period:''};
+const gi=id=>document.getElementById(id);
+function gradeAbrir(){if(!gi('gradeYear').value)gi('gradeYear').value=new Date().getFullYear();gi('gradeImportDialog').showModal();}
+function giMessage(t,k){mensaje('gradeStatus',t,k);}
+function giControls(){for(const id of ['gradeYear','gradePeriod','gradeFiles','gradeRead','gradeClose'])gi(id).disabled=GI.busy;gi('gradeSave').disabled=GI.busy||!GI.rows.some(r=>r.selected&&!r.done&&r.bytes);gi('gradeNext').disabled=GI.busy||!GI.files.length;gi('gradeStop').hidden=!GI.busy;}
+function giCourse(s){const m=String(s).match(/^(\d+)\D+(\d+)/);return m?Number(m[1])+'|'+Number(m[2]):'';}
+function giNorm(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();}
+function giIdentity(items,height){
+ const a=items.filter(t=>t.str&&t.str.trim()).map(t=>({s:t.str.trim(),x:t.transform[4],y:height-t.transform[5],vert:Math.abs(t.transform[1])>Math.abs(t.transform[0])}));
+ const id=a.find(t=>!t.vert&&giNorm(t.s).startsWith('ALUMNO/A'));
+ if(!id)throw Error('No se identificó el encabezado del alumno.');
+ const line=a.filter(t=>!t.vert&&Math.abs(t.y-id.y)<2).sort((a,b)=>a.x-b.x).map(t=>t.s).join(' ');
+ const m=line.match(/Alumno\/a\s+(.+?)\s+Documento\s+([\d.]+)\s+Año\s+(\d+)\s*(?:er|ero|do|to|ro|°|º)?\s*Año\s+División\s+(\d+)\b/i);
+ if(!m)throw Error('No se reconoció el DNI, curso o división.');
+ const dni=m[2].replace(/\./g,'');if(!/^\d{7,8}$/.test(dni))throw Error('DNI inválido.');
+ const first=a.some(t=>!t.vert&&giNorm(t.s)==='PRIMER CUATRIMESTRE'),second=a.some(t=>!t.vert&&giNorm(t.s).startsWith('ASIGNATURAS PREVIAS'));
+ if(!first&&!second)throw Error('No se reconoció la página de calificaciones ni la de previas.');
+ return {dni,nombre:m[1],curso:Number(m[3])+'|'+Number(m[4]),principal:first};
+}
+async function giLib(){if(!GI.lib){const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';const pdf=await import('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.esm.min.js');GI.lib={pdfjs,pdf};}return GI.lib;}
+async function giParse(file){
+ const {pdfjs,pdf}=await giLib(),data=new Uint8Array(await file.arrayBuffer());
+ const doc=await pdfjs.getDocument({data:data.slice(),isEvalSupported:false,disableFontFace:true,stopAtErrors:true}).promise;
+ const groups=new Map(),issues=[];
+ try{for(let i=1;i<=doc.numPages;i++){if(GI.stop)throw Error('Lectura detenida.');try{const p=await doc.getPage(i),v=p.getViewport({scale:1}),r=giIdentity((await p.getTextContent()).items,v.height);let arr=groups.get(r.dni);if(!arr){arr=[];groups.set(r.dni,arr);}arr.push({...r,page:i-1});p.cleanup();}catch(e){if(GI.stop)throw e;issues.push('Página '+i+': '+e.message);}}}finally{await doc.destroy();}
+ const source=await pdf.PDFDocument.load(data,{updateMetadata:false}),rows=[];
+ for(const [dni,pages] of groups){
+  if(GI.stop)throw Error('Lectura detenida.');
+  const a=GI.roster.find(x=>String(x.dni)===dni),p=pages.find(x=>x.principal),s=pages.find(x=>!x.principal);
+  const r={dni,nombre:p?.nombre||pages[0].nombre,curso:a?.curso||pages[0].curso,selected:false,done:false,bytes:null,error:''};
+  if(pages.length!==2||!p||!s||p.curso!==s.curso||giNorm(p.nombre)!==giNorm(s.nombre))r.error='No se verificaron las dos páginas del mismo alumno.';
+  else if(!a||giCourse(a.curso)!==p.curso)r.error='DNI o curso no coincide con la nómina autorizada.';
+  else{const out=await pdf.PDFDocument.create({updateMetadata:false});const copied=await out.copyPages(source,[p.page,s.page]);copied.forEach(x=>out.addPage(x));r.bytes=await out.save();r.selected=true;r.nombre=a.alumno;r.pdfNombre=p.nombre;r.diferencia=giNorm(a.alumno.replace(/[,]/g,' '))!==giNorm(p.nombre.replace(/[,]/g,' '));}
+  rows.push(r);
+ }
+ GI.rows=rows;GI.issues=issues;
+}
+function giRender(){
+ const box=gi('gradeReview');box.replaceChildren();
+ if(!GI.files.length||GI.i>=GI.files.length)return;
+ box.append(comElemento('h3',GI.files[GI.i].name+' ('+(GI.i+1)+'/'+GI.files.length+')'));
+ for(const issue of GI.issues||[])box.append(comElemento('p',issue));
+ const valid=GI.rows.filter(r=>r.bytes),pending=valid.filter(r=>!r.done);
+ if(pending.length){const all=comElemento('input');all.type='checkbox';all.style.width='auto';all.checked=pending.every(r=>r.selected);all.disabled=GI.busy;all.onchange=()=>{pending.forEach(r=>r.selected=all.checked);giRender();};const l=comElemento('label');l.append(all,document.createTextNode(' Seleccionar todos los verificados'));box.append(l);}
+ for(const r of GI.rows){const card=comElemento('div',null,'consulta-grupo'),l=comElemento('label');
+  if(r.bytes&&!r.done){const c=comElemento('input');c.type='checkbox';c.style.width='auto';c.checked=r.selected;c.disabled=GI.busy;c.onchange=()=>{r.selected=c.checked;giControls();};l.append(c);}
+  l.append(document.createTextNode(r.nombre+' · '+r.curso));card.append(l);
+  if(r.diferencia)card.append(comElemento('p','Nombre en SINIDE: '+r.pdfNombre+' (DNI coincidente)'));
+  card.append(comElemento('p',r.done?'Guardado':r.error||'Dos páginas verificadas'));
+  if(r.bytes){const b=comElemento('button','Ver PDF','btn-azul');b.type='button';b.disabled=GI.busy;b.onclick=()=>{const url=URL.createObjectURL(new Blob([r.bytes],{type:'application/pdf'}));const l=document.createElement('a');l.href=url;l.target='_blank';l.rel='noopener noreferrer';l.click();setTimeout(()=>URL.revokeObjectURL(url),60000);};card.append(b);}
+  box.append(card);
+ }
+ giControls();
+}
+async function giReadCurrent(){GI.rows=[];GI.issues=[];gi('gradeReview').replaceChildren();if(GI.i>=GI.files.length){GI.files=[];giMessage('Lote finalizado. Consultá los boletines de calificaciones.','ok');giControls();return;}
+ GI.busy=true;GI.stop=false;giControls();giMessage('Leyendo PDF '+(GI.i+1)+' de '+GI.files.length+'...','cargando');
+ try{await giParse(GI.files[GI.i]);giMessage(GI.rows.filter(r=>r.bytes).length+' boletines verificados. Revisá el ciclo, el período y la selección.','ok');}
+ catch(e){giMessage(e.message,'error');}finally{GI.busy=false;giRender();giControls();}}
+async function giStart(){if(GI.busy)return;const files=Array.from(gi('gradeFiles').files),year=Number(gi('gradeYear').value);if(!files.length||files.length>20||files.some(f=>f.size>30*1024*1024)||!Number.isInteger(year)||year<2000||year>2100){giMessage('Elegí un ciclo válido y hasta 20 PDF de hasta 30 MB cada uno.','error');return;}
+ if(GI.files.length&&GI.rows.some(r=>r.bytes&&!r.done)&&!confirm('¿Iniciar otro lote? Los PDF guardados se conservan.'))return;
+ GI.busy=true;GI.stop=false;giControls();giMessage('Consultando nómina...','cargando');
+ try{const r=await manualPost({accion:'boletinListaWeb',tipo:'CALIFICACIONES',anio:year});GI.roster=r.alumnos||[];if(!GI.roster.length)throw Error('No hay alumnos autorizados en el ciclo.');GI.year=year;GI.period=gi('gradePeriod').value;GI.files=files;GI.i=0;}catch(e){giMessage(e.message,'error');return;}finally{GI.busy=false;giControls();}await giReadCurrent();
+}
+async function giSave(){if(GI.busy)return;const pending=GI.rows.filter(r=>r.bytes&&r.selected&&!r.done);if(!pending.length)return;if(Number(gi('gradeYear').value)!==GI.year||gi('gradePeriod').value!==GI.period){giMessage('Cambió el ciclo o período. Volvé a leer el lote.','error');return;}
+ if(!confirm('¿Guardar '+pending.length+' boletines del ciclo '+GI.year+' ('+GI.period+')? Cada PDF individual podrá abrirse con su enlace de Drive. No se modificarán notas.'))return;
+ GI.busy=true;GI.stop=false;giControls();try{for(const r of pending){if(GI.stop)break;giMessage('Guardando '+r.nombre+'...','cargando');try{const base64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]);fr.onerror=no;fr.readAsDataURL(new Blob([r.bytes],{type:'application/pdf'}));});await manualPost({accion:'boletinGuardarCalificacionWeb',anio:GI.year,periodo:GI.period,dni:r.dni,curso:r.curso,pdf:base64,confirmado:true});r.done=true;r.error='';}catch(e){r.error=e.message;GI.stop=true;}giRender();}}finally{GI.busy=false;giRender();giMessage(GI.rows.filter(r=>r.done).length+' guardados. '+(GI.rows.some(r=>r.bytes&&!r.done)?'Podés continuar con los pendientes.':'Listo; pasá al siguiente PDF.'),GI.stop?'cargando':'ok');giControls();}}
+gi('gradeRead').onclick=giStart;gi('gradeSave').onclick=giSave;gi('gradeStop').onclick=()=>{GI.stop=true;};gi('gradeNext').onclick=()=>{if(GI.busy)return;if(GI.rows.some(r=>r.bytes&&!r.done)&&!confirm('Hay boletines sin guardar. ¿Pasar al siguiente PDF?'))return;GI.i++;giReadCurrent();};gi('gradeClose').onclick=()=>{if(!GI.busy)gi('gradeImportDialog').close();};gi('gradeImportDialog').addEventListener('cancel',e=>{if(GI.busy)e.preventDefault();});
+
 </script>
 </body>
 </html>
+
 
 
 
