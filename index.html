@@ -237,7 +237,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
     <button class="btn-naranja" onclick="abrirMenuImportaciones()">📥 Importar reportes</button>
     <button class="btn-azul" type="button" onclick="abrirBoletinesWeb('INASISTENCIAS')">📄 Boletín de inasistencia</button>
     <button class="btn-azul" type="button" onclick="abrirBoletinesWeb('CALIFICACIONES')">🧾 Boletín de calificaciones</button>
-    <button id="navCentralizadoras" class="btn-azul" disabled onclick="abrirPlanillaAsignada('central')">📊 Centralizadoras</button>
+    <button id="navCentralizadoras" class="btn-azul" disabled onclick="abrirDocumentosNotas()">📊 Centralizadoras y planillas</button>
     <button id="navMiPlanilla" class="btn-verde" disabled onclick="abrirPlanillaAsignada('general')">📗 Abrir mi planilla</button>
   </div>
   <div id="planillaAccesoBloque" class="oculto" style="margin-top:12px">
@@ -246,6 +246,23 @@ button:disabled{opacity:.45;cursor:not-allowed}
   </div>
 </section>
 
+
+<dialog id="documentosNotasDialog" aria-labelledby="documentosNotasTitulo" style="border:1px solid #cbd5e1;border-radius:12px;width:min(94vw,520px);padding:22px;max-height:90vh;overflow:auto">
+  <h2 id="documentosNotasTitulo">Centralizadoras y planillas de notas</h2>
+  <label for="documentosNotasCurso">Curso y división</label>
+  <select id="documentosNotasCurso" onchange="renderInstanciasNotas()" disabled></select>
+  <label for="documentosNotasInstancia" style="margin-top:15px">Documento</label>
+  <select id="documentosNotasInstancia" onchange="actualizarAccionesNotas()" disabled></select>
+  <div id="documentosNotasEstado" role="status" aria-live="polite" style="margin:14px 0"></div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px">
+    <button class="btn-azul" id="documentosNotasAbrir" onclick="accionDocumentoNotas('editar')" disabled>Abrir planilla</button>
+    <button class="btn-azul" id="documentosNotasImprimir" onclick="accionDocumentoNotas('imprimir')" disabled>Imprimir A4</button>
+    <button class="btn-verde" id="documentosNotasPDF" onclick="accionDocumentoNotas('pdf')" disabled>Descargar PDF</button>
+    <button class="btn-gris" onclick="document.getElementById('documentosNotasDialog').close()">Cerrar</button>
+  </div>
+  <button class="btn-gris" style="margin-top:10px" onclick="abrirPlanillaAsignada('central')">Ir al índice de centralizadoras</button>
+</dialog>
+<style>#documentosNotasDialog::backdrop{background:#14283d80}</style>
 
 <section id="comPanel" class="tarjeta oculto">
   <h2>Comunicación con tutores</h2>
@@ -1872,6 +1889,57 @@ async function giSave(){if(GI.busy)return;const pending=GI.rows.filter(r=>r.byte
  if(!confirm('¿Guardar '+pending.length+' boletines del ciclo '+GI.year+' ('+GI.period+')? Cada PDF individual podrá abrirse con su enlace de Drive. No se modificarán notas.'))return;
  GI.busy=true;GI.stop=false;giControls();try{for(const r of pending){if(GI.stop)break;giMessage('Guardando '+r.nombre+'...','cargando');try{const base64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]);fr.onerror=no;fr.readAsDataURL(new Blob([r.bytes],{type:'application/pdf'}));});await manualPost({accion:'boletinGuardarCalificacionWeb',anio:GI.year,periodo:GI.period,dni:r.dni,curso:r.curso,pdf:base64,confirmado:true});r.done=true;r.error='';}catch(e){r.error=e.message;GI.stop=true;}giRender();}}finally{GI.busy=false;giRender();giMessage(GI.rows.filter(r=>r.done).length+' guardados. '+(GI.rows.some(r=>r.bytes&&!r.done)?'Podés continuar con los pendientes.':'Listo; pasá al siguiente PDF.'),GI.stop?'cargando':'ok');giControls();}}
 gi('gradeRead').onclick=giStart;gi('gradeSave').onclick=giSave;gi('gradeStop').onclick=()=>{GI.stop=true;};gi('gradeNext').onclick=()=>{if(GI.busy)return;if(GI.rows.some(r=>r.bytes&&!r.done)&&!confirm('Hay boletines sin guardar. ¿Pasar al siguiente PDF?'))return;GI.i++;giReadCurrent();};gi('gradeClose').onclick=()=>{if(!GI.busy)gi('gradeImportDialog').close();};gi('gradeImportDialog').addEventListener('cancel',e=>{if(GI.busy)e.preventDefault();});
+
+
+let DOCUMENTOS_NOTAS=[], DOCUMENTOS_NOTAS_ID='', DOCUMENTOS_NOTAS_REQ=0;
+const NOTAS_INSTANCIAS={ '1C':'1er cuatrimestre','2C':'2do cuatrimestre','FINAL':'Calificación final','DIC':'Diciembre','MAR':'Marzo','PLANILLA':'Planilla de notas (manuscrita)' };
+const notasEl=id=>document.getElementById('documentosNotas'+id);
+function notasCursoLabel(n,d){return (['','1ero','2do','3ero','4to','5to','6to'][n]||n+'°')+' '+(['','1era','2da','3era','4ta','5ta','6ta','7ma','8va'][d]||d+'ª');}
+function notasOpcion(select,value,label){const o=document.createElement('option');o.value=value;o.textContent=label;select.append(o);}
+async function abrirDocumentosNotas(){
+  const req=++DOCUMENTOS_NOTAS_REQ;
+  DOCUMENTOS_NOTAS_ID=document.getElementById('planillaAccesoSelector').value;
+  DOCUMENTOS_NOTAS=[];
+  notasEl('Curso').replaceChildren();notasEl('Instancia').replaceChildren();
+  notasEl('Curso').disabled=true;notasEl('Instancia').disabled=true;
+  actualizarAccionesNotas();
+  notasEl('Estado').textContent='Consultando documentos…';
+  const dialog=notasEl('Dialog');if(!dialog.open)dialog.showModal();
+  try{
+    const data=await manualPost({accion:'documentosNotasWeb',sheetId:DOCUMENTOS_NOTAS_ID});
+    if(req!==DOCUMENTOS_NOTAS_REQ||!dialog.open)return;
+    DOCUMENTOS_NOTAS=(data.documentos||[]).filter(d=>Object.prototype.hasOwnProperty.call(NOTAS_INSTANCIAS,d.instancia)&&Number.isInteger(d.gid));
+    const cursos=[...new Map(DOCUMENTOS_NOTAS.map(d=>[d.curso+'|'+d.division,d])).values()].sort((a,b)=>a.curso-b.curso||a.division-b.division);
+    if(!cursos.length){notasEl('Estado').textContent='No hay centralizadoras ni planillas disponibles todavía.';return;}
+    cursos.forEach(d=>notasOpcion(notasEl('Curso'),d.curso+'|'+d.division,notasCursoLabel(d.curso,d.division)));
+    notasEl('Curso').disabled=false;
+    notasEl('Estado').textContent='';
+    renderInstanciasNotas();
+  }catch(e){if(req===DOCUMENTOS_NOTAS_REQ&&dialog.open)notasEl('Estado').textContent=e.message||'No se pudieron consultar los documentos.';}
+}
+function renderInstanciasNotas(){
+  const sel=notasEl('Instancia'), previo=sel.value;
+  sel.replaceChildren();
+  const cursos=DOCUMENTOS_NOTAS.filter(d=>d.curso+'|'+d.division===notasEl('Curso').value);
+  for(const k of Object.keys(NOTAS_INSTANCIAS))for(const d of cursos.filter(x=>x.instancia===k))notasOpcion(sel,String(d.gid),NOTAS_INSTANCIAS[k]);
+  if([...sel.options].some(o=>o.value===previo))sel.value=previo;
+  sel.disabled=!sel.options.length;actualizarAccionesNotas();
+}
+function documentoNotasActual(){return DOCUMENTOS_NOTAS.find(d=>String(d.gid)===notasEl('Instancia').value&&d.curso+'|'+d.division===notasEl('Curso').value);}
+function actualizarAccionesNotas(){
+  const d=documentoNotasActual();
+  notasEl('Abrir').disabled=!d;
+  notasEl('Imprimir').disabled=!d||!(d.filas>0&&d.columnas>0);
+  notasEl('PDF').disabled=notasEl('Imprimir').disabled;
+}
+function accionDocumentoNotas(tipo){
+  const d=documentoNotasActual(), id=DOCUMENTOS_NOTAS_ID;
+  if(!d||!PLANILLAS.some(p=>p.id===id))return;
+  const base='https://docs.google.com/spreadsheets/d/'+encodeURIComponent(id);
+  if(tipo==='editar'){window.open(base+'/edit#gid='+d.gid,'_blank','noopener,noreferrer');return;}
+  const p=new URLSearchParams({format:'pdf',size:'A4',portrait:'true',scale:'4',fitw:'true',sheetnames:'false',printtitle:'false',pagenumbers:'false',gridlines:'false',fzr:'false',attachment:tipo==='pdf'?'true':'false',gid:String(d.gid),r1:'0',c1:'0',r2:String(d.filas),c2:String(d.columnas)});
+  window.open(base+'/export?'+p,'_blank','noopener,noreferrer');
+}
 
 </script>
 </body>
