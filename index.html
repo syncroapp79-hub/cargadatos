@@ -295,7 +295,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <div class="grid"><div><label for="bwAnio">Ciclo lectivo</label><input id="bwAnio" type="text" inputmode="numeric" maxlength="4"></div><div><label for="bwCurso">Curso y división</label><select id="bwCurso"><option value="">Elegí un curso</option></select></div></div>
   <div class="grid" id="bwPeriodo"><div><label for="bwDesde">Desde</label><input id="bwDesde" type="date"></div><div><label for="bwHasta">Hasta</label><input id="bwHasta" type="date"></div></div>
   <div class="com-actions"><button id="bwGenerarCurso" type="button" class="btn-verde">Generar curso completo</button><button id="bwGenerarSeleccion" type="button" class="btn-azul">Generar seleccionados</button><button id="bwContinuar" type="button" class="btn-verde" hidden>Continuar lote</button><button id="bwVerificar" type="button" class="btn-azul" hidden>Verificar lote</button><button id="bwCerrarLote" type="button" class="btn-gris" hidden>Cerrar lote</button><button id="bwActualizar" type="button" class="btn-azul">Actualizar</button><button id="bwDetener" type="button" class="btn-gris" hidden>Detener lote</button><button id="bwCerrar" type="button" class="btn-gris">Cerrar</button></div>
-  <div class="mensaje" id="bwEstado" role="status" aria-live="polite"></div><div id="bwLoteEstado" role="status" aria-live="polite"></div><div id="bwPdfAccion" class="com-actions"></div><div id="bwLista"></div>
+  <div class="mensaje" id="bwEstado" role="status" aria-live="polite"></div><div id="bwLoteEstado" role="status" aria-live="polite"></div><div id="bwLista"></div>
 </dialog>
 <dialog id="consultaReporteDialog" aria-labelledby="consultaReporteTitulo" style="width:min(92vw,560px);max-height:85vh;overflow:auto;border:1px solid #cbd5e1;border-radius:12px;padding:18px;box-sizing:border-box">
   <h2 id="consultaReporteTitulo">Boletín de inasistencia</h2>
@@ -1674,7 +1674,7 @@ comId('consultaReporteForm').addEventListener('submit',async e=>{
 });
 
 /* Boletines por curso: documentos individuales, generación de asistencia y envío confirmado. */
-let BW_TIPO='INASISTENCIAS',BW_ANIO=0,BW_ALUMNOS=[],BW_BUSY=false,BW_STOP=false,BW_ENV=new Map(),BW_OBS=new Map(),BW_URLS=[];
+let BW_TIPO='INASISTENCIAS',BW_ANIO=0,BW_ALUMNOS=[],BW_BUSY=false,BW_STOP=false,BW_ENV=new Map(),BW_OBS=new Map(),BW_URLS=[],BW_PDFS=new Map();
 const bw=id=>comId(id);
 let BW_SELECCION=new Set(),BW_LOTE=null,BW_STORAGE_OK=true,BW_RESTORED=false;
 const bwClaveLote=()=>'preceptoria.boletines.lote.v1:'+String(CODIGO_ACCESO||'');
@@ -1690,7 +1690,7 @@ function bwFechas(){const a=bw('bwAnio').value;if(!/^\d{4}$/.test(a))return;bw('
 function bwBoton(t,cls,fn){const b=comElemento('button',t,cls);b.type='button';b.onclick=fn;b.disabled=BW_BUSY;return b;}
 function bwBloquear(b){BW_BUSY=b;for(const id of ['bwAnio','bwCurso','bwDesde','bwHasta','bwActualizar','bwCerrar','bwGenerarCurso','bwGenerarSeleccion','bwContinuar','bwVerificar','bwCerrarLote'])bw(id).disabled=b;bw('bwDetener').hidden=!b||!BW_LOTE||BW_TIPO!=='INASISTENCIAS';for(const e of bw('bwLista').querySelectorAll('button,input,textarea'))e.disabled=b;}
 function bwVisibles(){const c=bw('bwCurso').value;return c?BW_ALUMNOS.filter(a=>a.curso===c):[];}
-function bwLimpiar(){for(const url of BW_URLS)setTimeout(()=>URL.revokeObjectURL(url),60000);BW_URLS=[];BW_ENV.clear();if(!BW_LOTE)BW_OBS.clear();}
+function bwLimpiar(){for(const url of BW_URLS)setTimeout(()=>URL.revokeObjectURL(url),60000);BW_URLS=[];BW_PDFS.clear();BW_ENV.clear();if(!BW_LOTE)BW_OBS.clear();}
 async function abrirBoletinesWeb(tipo){
  if(BW_BUSY)return;BW_TIPO=tipo;bwLimpiar();BW_SELECCION.clear();BW_ALUMNOS=[];BW_ANIO=0;bwLeerLote();
  bw('bwTitulo').textContent=tipo==='INASISTENCIAS'?'Boletín de inasistencia':'Boletín de calificaciones';
@@ -1718,8 +1718,10 @@ function bwRender(){
    const details=document.createElement('details'),sum=comElemento('summary','Observación (opcional)'),txt=comElemento('textarea');txt.maxLength=500;txt.rows=2;txt.value=BW_OBS.get(a.dni)||'';txt.setAttribute('aria-label','Observación para '+a.alumno);txt.addEventListener('input',()=>BW_OBS.set(a.dni,txt.value));details.append(sum,txt);card.append(details);
    const item=bwLoteItem(a);if(!BW_LOTE)act.append(bwBoton(d?'Actualizar PDF':'Generar PDF','btn-azul',()=>bwGenerar([a])));else if(item){const estado={pendiente:'Pendiente',ejecutando:'Generando…',listo:'Generado',error:'Pendiente de corregir',verificar:'Solicitud sin confirmación; verificar antes de repetir'}[item.estado]||'Pendiente';card.append(comElemento('p',estado));if(item.estado==='verificar'&&!BW_BUSY){if(d&&d.id!==item.anterior&&String(d.periodo||'').startsWith(BW_LOTE.desde+' al ')){act.append(bwBoton('Confirmar PDF encontrado','btn-verde',()=>bwAceptarEncontrado(a,item)));}act.append(bwBoton('Habilitar reintento','btn-gris',()=>bwHabilitarReintento(item)));}}
   }
-  if(d){act.append(bwBoton('Abrir / imprimir','btn-azul',()=>bwPdf(a,false)),bwBoton('Descargar','btn-verde',()=>bwPdf(a,true)));if(a.wa)act.append(bwBoton('WhatsApp','btn-verde',()=>bwPreparar(a)));else card.append(comElemento('small','Sin teléfono de tutor registrado.'));}
+  if(d){const listo=BW_PDFS.get(String(a.dni));if(listo&&listo.id===d.id){const abrir=comElemento('a','Abrir / imprimir PDF','btn-azul');abrir.href=listo.url;abrir.target='_blank';abrir.rel='noopener noreferrer';const bajar=comElemento('a','Descargar PDF','btn-verde');bajar.href=listo.url;bajar.download=listo.nombre;act.append(abrir,bajar);}else{act.append(bwBoton(a.pdfCargando?'Preparando PDF…':'Abrir / imprimir','btn-azul',()=>bwPdf(a,false)),bwBoton('Descargar','btn-verde',()=>bwPdf(a,true)));}if(a.wa)act.append(bwBoton('WhatsApp','btn-verde',()=>bwPreparar(a)));else card.append(comElemento('small','Sin teléfono de tutor registrado.'));}
   card.append(act);
+  if(a.pdfCargando)card.append(comElemento('p','Preparando el PDF de este alumno…'));
+  if(a.pdfError)card.append(comElemento('p',a.pdfError,'mensaje error'));
   const envio=BW_ENV.get(a.dni);
   if(envio&&d&&envio.id===d.id){
    const links=comElemento('div',null,'com-actions');
@@ -1732,11 +1734,15 @@ function bwRender(){
 }
 function bwPeticion(a,accion){return {accion,anio:BW_ANIO,tipo:BW_TIPO,dni:a.dni,id:a.documento?.id};}
 async function bwPdf(a,descargar){
- if(BW_BUSY)return;bwBloquear(true);mensaje('bwEstado','Recuperando PDF...','cargando');
- try{const r=await manualPost(bwPeticion(a,'boletinDescargarWeb'));const bytes=Uint8Array.from(atob(r.pdf),c=>c.charCodeAt(0));if(bytes.length<5||String.fromCharCode(...bytes.slice(0,5))!=='%PDF-')throw Error('PDF inválido.');
- const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));BW_URLS.push(url);const link=comElemento('a',descargar?'Descargar PDF':'Abrir / imprimir PDF',descargar?'btn-verde':'btn-azul');link.href=url;if(descargar)link.download=r.nombre||'Boletin.pdf';else{link.target='_blank';link.rel='noopener noreferrer';}
- const box=bw('bwPdfAccion');box.replaceChildren(link);if(descargar)link.click();mensaje('bwEstado','PDF listo.','ok');
- }catch(e){mensaje('bwEstado',e.message,'error');}finally{bwBloquear(false);bwRender();}
+ if(BW_BUSY||!a.documento)return;
+ const dialog=bw('bwDialog'),scroll=dialog.scrollTop,docId=a.documento.id;
+ a.pdfCargando=true;a.pdfError='';bwBloquear(true);bwRender();dialog.scrollTop=scroll;
+ try{
+  const r=await manualPost(bwPeticion(a,'boletinDescargarWeb'));const bytes=Uint8Array.from(atob(r.pdf),c=>c.charCodeAt(0));if(bytes.length<5||String.fromCharCode(...bytes.slice(0,5))!=='%PDF-')throw Error('PDF inválido.');
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),nombre=r.nombre||'Boletin.pdf';BW_URLS.push(url);
+  BW_PDFS.set(String(a.dni),{id:docId,url,nombre});
+  if(descargar){const link=document.createElement('a');link.href=url;link.download=nombre;document.body.append(link);link.click();link.remove();}
+ }catch(e){a.pdfError=e.message;}finally{a.pdfCargando=false;const top=dialog.scrollTop;bwBloquear(false);bwRender();dialog.scrollTop=top;}
 }
 async function bwPreparar(a){
  if(BW_BUSY)return;bwBloquear(true);mensaje('bwEstado','Comprobando acceso al PDF y teléfono...','cargando');
@@ -1773,7 +1779,7 @@ async function bwContinuarLote(){
   bwGuardarLote();bwRender();
  }}finally{const n=l.items.filter(i=>i.estado==='listo').length,p=l.items.length-n;if(!p){BW_LOTE=null;BW_RESTORED=false;BW_SELECCION.clear();}bwBloquear(false);bwGuardarLote();bwRender();mensaje('bwEstado',(BW_STOP?'Lote en pausa. ':'')+n+' de '+l.items.length+' PDF generados · '+p+' pendientes. '+(p?'Podés continuar o verificar los pendientes.':'Lote completo.'),p?'cargando':'ok');}
 }
-bw('bwAnio').addEventListener('change',()=>{bwFechas();bwCargar();});bw('bwCurso').addEventListener('change',()=>{bw('bwPdfAccion').replaceChildren();BW_SELECCION.clear();if(bwLoteActual()){bw('bwDesde').value=BW_LOTE.desde;bw('bwHasta').value=BW_LOTE.hasta;}else bwFechas();bwRender();});bw('bwActualizar').onclick=bwCargar;bw('bwGenerarCurso').onclick=()=>bwGenerar(bwVisibles());bw('bwGenerarSeleccion').onclick=()=>bwGenerar(bwVisibles().filter(a=>BW_SELECCION.has(String(a.dni))));bw('bwContinuar').onclick=bwContinuarLote;bw('bwVerificar').onclick=bwCargar;bw('bwCerrarLote').onclick=bwCerrarLote;bw('bwDetener').onclick=()=>{BW_STOP=true;};bw('bwCerrar').onclick=()=>{if(!BW_BUSY)bw('bwDialog').close();};bw('bwDialog').addEventListener('cancel',e=>{if(BW_BUSY)e.preventDefault();});bw('bwDialog').addEventListener('close',()=>{bwLimpiar();bw('bwPdfAccion').replaceChildren();});
+bw('bwAnio').addEventListener('change',()=>{bwFechas();bwCargar();});bw('bwCurso').addEventListener('change',()=>{BW_SELECCION.clear();if(bwLoteActual()){bw('bwDesde').value=BW_LOTE.desde;bw('bwHasta').value=BW_LOTE.hasta;}else bwFechas();bwRender();});bw('bwActualizar').onclick=bwCargar;bw('bwGenerarCurso').onclick=()=>bwGenerar(bwVisibles());bw('bwGenerarSeleccion').onclick=()=>bwGenerar(bwVisibles().filter(a=>BW_SELECCION.has(String(a.dni))));bw('bwContinuar').onclick=bwContinuarLote;bw('bwVerificar').onclick=bwCargar;bw('bwCerrarLote').onclick=bwCerrarLote;bw('bwDetener').onclick=()=>{BW_STOP=true;};bw('bwCerrar').onclick=()=>{if(!BW_BUSY)bw('bwDialog').close();};bw('bwDialog').addEventListener('cancel',e=>{if(BW_BUSY)e.preventDefault();});bw('bwDialog').addEventListener('close',()=>{bwLimpiar();});
 
 /* Importación de boletines: procesamiento local y guardado individual. */
 let GI={files:[],i:0,rows:[],busy:false,stop:false,lib:null,roster:[],year:0,period:''};
@@ -1847,6 +1853,7 @@ gi('gradeRead').onclick=giStart;gi('gradeSave').onclick=giSave;gi('gradeStop').o
 </script>
 </body>
 </html>
+
 
 
 
