@@ -252,7 +252,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <label for="documentosNotasCurso">Curso y división</label>
   <select id="documentosNotasCurso" onchange="renderInstanciasNotas()" disabled></select>
   <label for="documentosNotasInstancia" style="margin-top:15px">Documento</label>
-  <select id="documentosNotasInstancia" onchange="actualizarAccionesNotas()" disabled></select>
+  <select id="documentosNotasInstancia" onchange="notasLimpiarPdf();notasEl('Estado').textContent='';actualizarAccionesNotas()" disabled></select>
   <div id="documentosNotasEstado" role="status" aria-live="polite" style="margin:14px 0"></div>
   <div style="display:flex;flex-wrap:wrap;gap:8px">
     <button class="btn-azul" id="documentosNotasAbrir" onclick="accionDocumentoNotas('editar')" disabled>Abrir planilla</button>
@@ -1897,6 +1897,8 @@ const notasEl=id=>document.getElementById('documentosNotas'+id);
 function notasCursoLabel(n,d){return (['','1ero','2do','3ero','4to','5to','6to'][n]||n+'°')+' '+(['','1era','2da','3era','4ta','5ta','6ta','7ma','8va'][d]||d+'ª');}
 function notasOpcion(select,value,label){const o=document.createElement('option');o.value=value;o.textContent=label;select.append(o);}
 async function abrirDocumentosNotas(){
+  if(DOCUMENTOS_NOTAS_BUSY)return;
+  notasLimpiarPdf();
   const req=++DOCUMENTOS_NOTAS_REQ;
   DOCUMENTOS_NOTAS_ID=document.getElementById('planillaAccesoSelector').value;
   DOCUMENTOS_NOTAS=[];
@@ -1918,6 +1920,7 @@ async function abrirDocumentosNotas(){
   }catch(e){if(req===DOCUMENTOS_NOTAS_REQ&&dialog.open)notasEl('Estado').textContent=e.message||'No se pudieron consultar los documentos.';}
 }
 function renderInstanciasNotas(){
+  notasLimpiarPdf();notasEl('Estado').textContent='';
   const sel=notasEl('Instancia'), previo=sel.value;
   sel.replaceChildren();
   const cursos=DOCUMENTOS_NOTAS.filter(d=>d.curso+'|'+d.division===notasEl('Curso').value);
@@ -1928,18 +1931,47 @@ function renderInstanciasNotas(){
 function documentoNotasActual(){return DOCUMENTOS_NOTAS.find(d=>String(d.gid)===notasEl('Instancia').value&&d.curso+'|'+d.division===notasEl('Curso').value);}
 function actualizarAccionesNotas(){
   const d=documentoNotasActual();
-  notasEl('Abrir').disabled=!d;
-  notasEl('Imprimir').disabled=!d||!(d.filas>0&&d.columnas>0);
+  notasEl('Abrir').disabled=DOCUMENTOS_NOTAS_BUSY||!d;
+  notasEl('Imprimir').disabled=DOCUMENTOS_NOTAS_BUSY||!d||!(d.filas>0&&d.columnas>0);
   notasEl('PDF').disabled=notasEl('Imprimir').disabled;
 }
-function accionDocumentoNotas(tipo){
+let DOCUMENTOS_NOTAS_BUSY=false, DOCUMENTOS_NOTAS_URL='';
+function notasLimpiarPdf(){
+  if(DOCUMENTOS_NOTAS_URL){const prev=DOCUMENTOS_NOTAS_URL;setTimeout(()=>URL.revokeObjectURL(prev),300000);DOCUMENTOS_NOTAS_URL='';}
+}
+async function accionDocumentoNotas(tipo){
   const d=documentoNotasActual(), id=DOCUMENTOS_NOTAS_ID;
-  if(!d||!PLANILLAS.some(p=>p.id===id))return;
-  const base='https://docs.google.com/spreadsheets/d/'+encodeURIComponent(id);
-  if(tipo==='editar'){window.open(base+'/edit#gid='+d.gid,'_blank','noopener,noreferrer');return;}
-  const p=new URLSearchParams({format:'pdf',size:'A4',portrait:'true',scale:'4',fitw:'true',sheetnames:'false',printtitle:'false',pagenumbers:'false',gridlines:'false',fzr:'false',attachment:tipo==='pdf'?'true':'false',gid:String(d.gid),r1:'0',c1:'0',r2:String(d.filas),c2:String(d.columnas)});
-  if(d.instancia==='PLANILLA')for(const key of ['r1','c1','r2','c2'])p.delete(key);
-  window.open(base+'/export?'+p,'_blank','noopener,noreferrer');
+  if(!d||!PLANILLAS.some(p=>p.id===id)||DOCUMENTOS_NOTAS_BUSY)return;
+  if(tipo==='editar'){window.open('https://docs.google.com/spreadsheets/d/'+encodeURIComponent(id)+'/edit#gid='+d.gid,'_blank','noopener,noreferrer');return;}
+  if(!['pdf','imprimir'].includes(tipo))return;
+  const req=DOCUMENTOS_NOTAS_REQ,estado=notasEl('Estado');
+  let vista=null;
+  if(tipo==='imprimir'){
+    try{vista=window.open('about:blank','_blank');if(vista){vista.opener=null;vista.document.title='Preparando PDF A4';vista.document.body.textContent='Generando PDF de la planilla…';}}catch(e){vista=null;}
+  }
+  DOCUMENTOS_NOTAS_BUSY=true;actualizarAccionesNotas();notasEl('Curso').disabled=true;notasEl('Instancia').disabled=true;
+  notasLimpiarPdf();estado.textContent='Generando PDF A4…';
+  try{
+    const r=await manualPost({accion:'documentosNotasWeb',sheetId:id,gid:d.gid,exportarPDF:true});
+    if(!r.pdf)throw Error('El servidor no devolvió el PDF. Actualizá la aplicación.');
+    const bytes=Uint8Array.from(atob(r.pdf),c=>c.charCodeAt(0));
+    if(bytes.length<5||String.fromCharCode(...bytes.slice(0,5))!=='%PDF-')throw Error('El documento recibido no es un PDF válido.');
+    if(req!==DOCUMENTOS_NOTAS_REQ||!notasEl('Dialog').open){if(vista&&!vista.closed)vista.close();return;}
+    const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));DOCUMENTOS_NOTAS_URL=url;
+    const nombre=r.nombre||'Planilla_de_notas.pdf',abrir=document.createElement('a'),bajar=document.createElement('a');
+    abrir.href=url;abrir.target='_blank';abrir.rel='noopener noreferrer';abrir.className='btn-azul';abrir.textContent='Abrir PDF / imprimir';
+    bajar.href=url;bajar.download=nombre;bajar.className='btn-verde';bajar.textContent='Descargar archivo';
+    estado.textContent='PDF A4 listo. ';
+    const acciones=document.createElement('div');acciones.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:8px';acciones.append(abrir,bajar);estado.append(acciones);
+    if(tipo==='imprimir'&&vista&&!vista.closed)vista.location.replace(url);
+    if(tipo==='pdf')bajar.click();
+  }catch(e){
+    if(vista&&!vista.closed)vista.close();
+    if(req===DOCUMENTOS_NOTAS_REQ&&notasEl('Dialog').open)estado.textContent=e.message||'No se pudo generar el PDF.';
+  }finally{
+    DOCUMENTOS_NOTAS_BUSY=false;
+    if(req===DOCUMENTOS_NOTAS_REQ&&notasEl('Dialog').open){notasEl('Curso').disabled=!notasEl('Curso').options.length;notasEl('Instancia').disabled=!notasEl('Instancia').options.length;actualizarAccionesNotas();}
+  }
 }
 
 </script>
