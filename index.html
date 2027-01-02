@@ -1711,7 +1711,7 @@ function bwRender(){
  box.append(comElemento('p',alumnos.length+' alumnos · '+alumnos.filter(a=>a.documento).length+' PDF disponibles','com-summary'));
  if(BW_TIPO==='INASISTENCIAS'&&!BW_LOTE){const lab=comElemento('label'),check=comElemento('input');check.type='checkbox';check.checked=alumnos.every(a=>BW_SELECCION.has(String(a.dni)));check.indeterminate=!check.checked&&alumnos.some(a=>BW_SELECCION.has(String(a.dni)));check.disabled=BW_BUSY;lab.style.cssText='display:flex;gap:8px;align-items:center';check.style.width='auto';check.onchange=()=>{for(const a of alumnos)check.checked?BW_SELECCION.add(String(a.dni)):BW_SELECCION.delete(String(a.dni));bwRender();};lab.append(check,document.createTextNode('Seleccionar todos'));box.append(lab);}
  for(const a of alumnos){
-  const card=comElemento('div',null,'consulta-grupo');const name=comElemento('strong',a.alumno);if(BW_TIPO==='INASISTENCIAS'&&!BW_LOTE){const lab=comElemento('label'),check=comElemento('input');check.type='checkbox';check.style.width='auto';check.checked=BW_SELECCION.has(String(a.dni));check.disabled=BW_BUSY;check.setAttribute('aria-label','Seleccionar '+a.alumno);check.onchange=()=>{check.checked?BW_SELECCION.add(String(a.dni)):BW_SELECCION.delete(String(a.dni));bwRender();};lab.style.cssText='display:flex;gap:8px;align-items:center';lab.append(check,name);card.append(lab);}else card.append(name);const d=a.documento;
+  const card=comElemento('div',null,'consulta-grupo');const etiqueta=BW_TIPO==='INASISTENCIAS'?a.alumno+' · '+a.curso+' · Faltas: '+(Number.isFinite(a.faltas)?a.faltas.toLocaleString('es-AR',{maximumFractionDigits:2}):'Sin datos'):a.alumno;const name=comElemento('strong',etiqueta);if(BW_TIPO==='INASISTENCIAS'&&!BW_LOTE){const lab=comElemento('label'),check=comElemento('input');check.type='checkbox';check.style.width='auto';check.checked=BW_SELECCION.has(String(a.dni));check.disabled=BW_BUSY;check.setAttribute('aria-label','Seleccionar '+a.alumno);check.onchange=()=>{check.checked?BW_SELECCION.add(String(a.dni)):BW_SELECCION.delete(String(a.dni));bwRender();};lab.style.cssText='display:flex;gap:8px;align-items:center';lab.append(check,name);card.append(lab);}else card.append(name);const d=a.documento;
   if(d)card.append(comElemento('p','PDF disponible'+(d.periodo?' · '+d.periodo:'')));else card.append(comElemento('p','Sin PDF para este ciclo.'));
   const act=comElemento('div',null,'com-actions');
   if(BW_TIPO==='INASISTENCIAS'){
@@ -1853,6 +1853,7 @@ gi('gradeRead').onclick=giStart;gi('gradeSave').onclick=giSave;gi('gradeStop').o
 </script>
 </body>
 </html>
+
 
 
 
